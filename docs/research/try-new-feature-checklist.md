@@ -70,7 +70,7 @@ Every feature built so far in the timeline view, one per line, so Juan can rate 
 | d2 | Big round Play / Pause in the middle | | |
 | d3 | ⏮ / ⏭ jump 2 bars to a bar start (5 s where there's no tempo) | | |
 | d4 | Back from deep inside a bar lands on that bar's start first | | |
-| d5 | Dashes for the beats of the current bar | | |
+| d5 | Dashes for the beats of the current bar | Good | Juan, 2026-11-21: likes it once a tempo is set and the beat plays. Empty without a tempo. |
 | d6 | LOOP repeats the section you're in; moving the beat outside it turns it off | | |
 | d7 | Speaker icon opens a vertical volume slider, with mute / unmute | | |
 | d8 | The slider closes 1.5 s after you let go, or on a tap elsewhere | | |
