@@ -241,3 +241,9 @@ Changes:
 Known: Cmd/Ctrl+Z undoes lyrics only, never sections. Tapping a selected section chip again closes its settings (also after an Undo re-selects it).
 
 Tests: 353 unit and integration tests (6 new for Intro/Outro, including stored files with two Intros), 9 timeline browser tests (one new: one Intro only, splitting inside it, removing it with Undo, Undo withdrawn after a rename and after typing). With the Intro check switched off, the unit test fails.
+
+### Deployed and verified (2026-11-20)
+
+Steps B and C with every change above, plus the loading-flash fixes (dark loading screen, placeholders on the beat list and for the timeline), pushed as `a03ac1e`. Deploy guard and all 11 deployment checks passed, the live bundle `index-nXjG2EkJ.js` contains the new code, the live site loads with no script errors, and the beta test (save, reopen in a fresh browser) passed against www.fluxury.app.
+
+Next: Step D, the v6 player (artwork behind it, big round Play, 2-bar jumps, volume popover, loop icon, Pin in the player).
