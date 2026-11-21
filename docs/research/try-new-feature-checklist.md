@@ -65,3 +65,14 @@ Every feature built so far in the timeline view, one per line, so Juan can rate 
 | l3 | Placeholder rows on the beat list | | |
 | l4 | Timeline placeholder, so the lyrics don't jump | | |
 | l5 | Pins and sections save with the lyrics (conflict banner still works) | | |
+| **Player (Step D)** | | | |
+| d1 | The beat's artwork behind the player (or a gradient), beat name and producer | | |
+| d2 | Big round Play / Pause in the middle | | |
+| d3 | ⏮ / ⏭ jump 2 bars to a bar start (5 s where there's no tempo) | | |
+| d4 | Back from deep inside a bar lands on that bar's start first | | |
+| d5 | Dashes for the beats of the current bar | | |
+| d6 | LOOP repeats the section you're in; moving the beat outside it turns it off | | |
+| d7 | Speaker icon opens a vertical volume slider, with mute / unmute | | |
+| d8 | The slider closes 1.5 s after you let go, or on a tap elsewhere | | |
+| d9 | PIN in the player's right corner; Unpin next to the time | | |
+| d10 | The classic editor keeps the classic player | | |

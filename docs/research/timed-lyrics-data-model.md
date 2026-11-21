@@ -247,3 +247,18 @@ Tests: 353 unit and integration tests (6 new for Intro/Outro, including stored f
 Steps B and C with every change above, plus the loading-flash fixes (dark loading screen, placeholders on the beat list and for the timeline), pushed as `a03ac1e`. Deploy guard and all 11 deployment checks passed, the live bundle `index-nXjG2EkJ.js` contains the new code, the live site loads with no script errors, and the beta test (save, reopen in a fresh browser) passed against www.fluxury.app.
 
 Next: Step D, the v6 player (artwork behind it, big round Play, 2-bar jumps, volume popover, loop icon, Pin in the player).
+
+## Step D status (2026-11-21)
+
+Built and tested locally, not deployed. The timeline view's player follows mockup v6. It is a second layout inside `components/BeatPlayer.vue` (`variant="timeline"`), so the audio code is shared and the classic editor keeps the classic player.
+- The beat's thumbnail behind it with a dark blur (a gradient when there is none), the beat's name and producer.
+- Big round Play / Pause in the middle (64 px, the most used control), ⏮ / ⏭ either side, LOOP on the left, PIN (56 px) on the right; all controls in the bottom third, all at least 44 px.
+- ⏮ / ⏭ jump 2 bars to a bar start in each section's own tempo, across beat switches (`jumpBars`); back from more than half a beat into a bar lands on that bar's start first, like a music player's "previous". Without a tempo they jump 5 s, and the label says so.
+- Dashes for the beats of the current bar.
+- LOOP repeats the section you're in (the one under the playhead when tapped). Moving the beat outside that section (strip, jumps, a line's time) turns it off with a message. Without sections, LOOP is the whole-song loop, as before.
+- The speaker icon opens a vertical volume slider with mute / unmute; it closes 1.5 s after a drag or on a tap elsewhere, and sits above messages while open.
+- Unpin moved next to the time.
+
+Not changed: the classic player; the session header (artwork, producer link); the timeline header keeps the position text.
+
+Tests: 359 unit and integration tests (6 new for `jumpBars`); 10 timeline browser tests (one new: 2-bar jumps from bar 1 to 3 to 5 and back at 120 BPM, section loop on and off, volume popover with mute and closing, Pin from the new player, classic player kept).
