@@ -562,3 +562,78 @@ test('Sections: one Intro only, it can be removed, and Undo never reverts the wr
   await expect(first).toHaveAttribute('data-time', /\d+/) // the pin is still there
   await expect(first).toContainText('!') // and so is the typing
 })
+
+test('Step D: the v6 player in Try new; bar jumps, section loop, volume popover; classic keeps its player', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await openFirstSession(page)
+  await useTimeline(page)
+  const player = page.getByTestId('beat-player')
+  await expect(player).toHaveAttribute('data-variant', 'timeline')
+  for (const id of ['play-toggle', 'jump-back', 'jump-forward', 'loop-toggle', 'volume-button', 'pin-line']) {
+    await expect(page.getByTestId(id)).toBeVisible()
+  }
+  await expect(page.getByTestId('jump-forward')).toContainText('5 s') // no tempo yet
+
+  // A 120 BPM section: the jumps become 2 bars and land on bar starts.
+  const strip = page.getByTestId('song-strip')
+  await expect(strip).toBeVisible({ timeout: 10_000 })
+  const sb = (await strip.boundingBox())!
+  await page.mouse.click(sb.x + 0.5, sb.y + sb.height / 2)
+  await page.getByTestId('sections-toggle').click()
+  await page.getByTestId('add-section').click()
+  await page.getByTestId('section-bpm').fill('120')
+  await page.getByTestId('section-bpm').press('Enter')
+  await page.getByTestId('sections-toggle').click()
+  await expect(page.getByTestId('jump-forward')).toContainText('2 bars')
+  const pos = page.getByTestId('beat-position')
+  await expect(pos).toContainText('bar 1')
+  await page.getByTestId('jump-forward').click()
+  await expect(pos).toContainText('bar 3 · beat 1')
+  await page.getByTestId('jump-forward').click()
+  await expect(pos).toContainText('bar 5 · beat 1')
+  await page.getByTestId('jump-back').click()
+  await expect(pos).toContainText('bar 3 · beat 1')
+
+  // Loop repeats the section; moving the beat outside it turns the loop off.
+  const loop = page.getByTestId('loop-toggle')
+  await expect(loop).toHaveAttribute('aria-label', 'Loop this section')
+  await loop.click()
+  await expect(loop).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('pin-toast')).toContainText('Looping')
+  await loop.click()
+  await expect(loop).toHaveAttribute('aria-pressed', 'false')
+
+  // Volume: the speaker opens a vertical slider; mute and unmute; a tap elsewhere closes it.
+  await page.getByTestId('volume-button').click()
+  const pop = page.getByTestId('volume-popover')
+  await expect(pop).toBeVisible()
+  const slider = page.getByTestId('volume-slider')
+  const vb = (await slider.boundingBox())!
+  await page.mouse.click(vb.x + vb.width / 2, vb.y + vb.height * 0.75) // a quarter of the way up
+  await expect(slider).toHaveAttribute('aria-valuenow', /^(20|25|30)$/)
+  await page.getByTestId('mute').click()
+  await expect(slider).toHaveAttribute('aria-valuenow', '0')
+  await expect(page.getByTestId('mute')).toHaveAttribute('aria-label', 'Unmute')
+  await page.getByTestId('mute').click()
+  await expect(slider).not.toHaveAttribute('aria-valuenow', '0')
+  // The open slider sits above any message (a "Loop off." toast used to cover it).
+  const sliderBox = (await slider.boundingBox())!
+  const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="volume-slider"]'), [sliderBox.x + sliderBox.width / 2, sliderBox.y + sliderBox.height * 0.7])
+  expect(onTop).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('step-d.png') })
+  await page.locator('[data-testid="script-editor"] .ql-editor').click()
+  await expect(pop).toHaveCount(0)
+
+  // Pin still works from the new player.
+  const first = page.locator('[data-testid="script-editor"] .ql-editor > *').first()
+  await first.click()
+  await page.getByTestId('pin-line').click()
+  await expect(first).toHaveAttribute('data-time', /\d+/)
+
+  // The classic editor keeps the classic player.
+  await page.getByTestId('session-menu').click()
+  await page.getByTestId('switch-to-classic').click()
+  await expect(player).not.toHaveAttribute('data-variant', 'timeline')
+  await expect(player).toContainText('Play')
+  await expect(page.getByTestId('pin-line')).toHaveCount(0)
+})

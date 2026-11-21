@@ -349,31 +349,43 @@
       :initialPosition="resumeState?.beatPlaybackPosition"
       :initialVolume="resumeState?.beatVolume"
       :initialLoop="resumeState?.beatLooping"
+      :variant="timelineOn ? 'timeline' : 'classic'"
+      :artwork-url="playerArtwork"
+      :title="sessionBeat?.name"
+      :subtitle="sessionBeat?.creator ? `prod. ${sessionBeat.creator}` : undefined"
+      :jump-to="jumpForPlayer"
+      :jump-label="nowPos?.bar != null ? '2 bars' : '5 s'"
+      :meter="playerMeter"
+      :can-loop-section="timing.sections.length > 0"
+      :loop-range="loopRange"
       @beat-audible="onBeatAudible"
       @update:playbackState="onPlaybackStateUpdate"
       @time="onPlayerTime"
       @duration="onPlayerDuration"
+      @section-loop="toggleSectionLoop"
     >
-      <template v-if="timelineOn" #actions>
+      <template v-if="timelineOn" #extra>
         <button
           v-if="targetIsPinned"
           type="button"
           data-testid="unpin-line"
-          class="px-3 py-1.5 rounded-lg text-sm text-slate-300 border border-slate-600 hover:border-violet-400 hover:text-violet-200 transition-colors"
+          class="px-2 py-1 rounded-md text-[11px] text-slate-300 border border-slate-600 hover:border-violet-400 hover:text-violet-200 transition-colors"
           @click="unpinTarget"
         >
           Unpin
         </button>
+      </template>
+      <template v-if="timelineOn" #actions>
         <button
           type="button"
           data-testid="pin-line"
           :disabled="!targetHasText"
           :title="targetLine == null ? 'Write a line first' : !targetHasText ? 'Empty lines are spacing; they can’t be pinned' : 'Pin the outlined line where the beat is now'"
-          class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-violet-500 text-white text-sm font-semibold hover:bg-violet-400 disabled:opacity-40 transition-colors"
+          class="w-14 h-14 rounded-2xl bg-violet-500 text-white flex flex-col items-center justify-center gap-0.5 hover:bg-violet-400 disabled:opacity-40 active:scale-95 transition"
           @click="pinTarget"
         >
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M5 3h14l-7 8z" fill="currentColor"/><path d="M12 11v10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          Pin
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M5 3h14l-7 8z" fill="currentColor"/><path d="M12 11v10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span class="text-[9px] font-bold tracking-wider">PIN</span>
         </button>
       </template>
     </BeatPlayer>
@@ -418,7 +430,7 @@ import { registerLineTime, attachLineTimeGuards, readLineTimes, setLineTime, tim
 import { getEditorMode, setEditorMode, type EditorMode } from '@/services/editorMode'
 import {
   emptyTiming, decodeTiming, splitAt, removeSection, updateSection, applyTempoToAll,
-  snap, positionOf, sectionAt, setTempo, moveBoundary, withIntro, withOutro, barLines, zoomWindow, gridTicks, ZOOM_LEVELS, type Timing, type Section, type SectionEdit,
+  snap, positionOf, sectionAt, setTempo, moveBoundary, withIntro, withOutro, barLines, zoomWindow, gridTicks, jumpBars, ZOOM_LEVELS, type Timing, type Section, type SectionEdit,
 } from '@/services/timing'
 import SongStrip from '@/components/SongStrip.vue'
 import SectionPanel from '@/components/SectionPanel.vue'
@@ -468,6 +480,15 @@ const sessionBeatUrl = computed(() => {
   const beat = beatStore.beats.find((b: any) => b.id === beatId)
   return beat?.path || ''
 })
+
+/** The session's beat, for the timeline player's name, producer and artwork. */
+const sessionBeat = computed(() => {
+  const id = sessionBeatId.value
+  const b = id ? (beatStore.beats.find((x: any) => x.id === id) as Record<string, unknown> | undefined) : undefined
+  if (!b) return null
+  return { name: String(b.name ?? ''), creator: typeof b.creator === 'string' ? b.creator : '', thumbnailUrl: typeof b.thumbnailUrl === 'string' ? b.thumbnailUrl : '' }
+})
+const playerArtwork = computed(() => sessionBeat.value?.thumbnailUrl || session.value?.artworkUrl || '')
 
 // --- Opening without flashes ---
 
@@ -928,6 +949,41 @@ function seekMs(ms: number) {
   nowMs.value = ms
   panW0.value = null // moving the beat brings the zoomed-in view back to it
 }
+
+// --- Player (Step D) ---
+/** ⏮ / ⏭: 2 bars in the section's own tempo; null (seconds) where there's no tempo. */
+const jumpForPlayer = (ms: number, dir: 1 | -1) => jumpBars(timing.value, ms, 2 * dir)
+const playerMeter = computed(() => {
+  const p = nowPos.value
+  return p && p.bar != null ? { beats: p.section.beatsPerBar, beat: p.beat, color: p.section.color } : null
+})
+/** Loop repeats the section that was playing when Loop was tapped. */
+const loopSectionId = ref<string | null>(null)
+const loopRange = computed<[number, number] | null>(() => {
+  const s = timing.value.sections.find((x) => x.id === loopSectionId.value)
+  return s ? [s.startMs, s.endMs] : null
+})
+function toggleSectionLoop() {
+  if (loopSectionId.value) {
+    loopSectionId.value = null
+    return showPinToast('Loop off.')
+  }
+  const s = sectionAt(timing.value, nowMs.value)
+  if (!s) return
+  loopSectionId.value = s.id
+  showPinToast(`Looping “${s.name}”.`)
+}
+// Moving the beat outside the looped section (strip, ⏮ / ⏭, a line's time) ends
+// the loop, or it would jump straight back. The margin lets the wrap itself,
+// which can overshoot the end by one update (~100 ms), through.
+const LOOP_EXIT_MARGIN_MS = 250
+watch(nowMs, (ms) => {
+  const r = loopRange.value
+  if (r && (ms < r[0] - LOOP_EXIT_MARGIN_MS || ms > r[1] + LOOP_EXIT_MARGIN_MS)) {
+    loopSectionId.value = null
+    showPinToast('Loop off.')
+  }
+})
 
 function selectSection(s: Section) {
   selectedSectionId.value = selectedSectionId.value === s.id ? null : s.id

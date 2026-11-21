@@ -344,3 +344,40 @@ describe('Intro and Outro are special: one of each, always at the song’s ends'
     expect(shape(t)).toEqual([['Intro', 'intro', 0, 20_000], ['Verse 1', '-', 20_000, 180_000], ['Outro', 'outro', 180_000, DUR]])
   })
 })
+
+import { jumpBars } from './timing'
+
+describe('jumpBars: the player’s ⏮ / ⏭ (2 bars)', () => {
+  // 0-10 s no tempo; 10-100 s at 120 BPM (bars of 2 s); 100 s on at 60 BPM (bars of 4 s).
+  let t = split(split(emptyTiming(DUR), 10_000).timing, 100_000).timing
+  t = updateSection(t, t.sections[1].id, { bpm: 120 })
+  t = updateSection(t, t.sections[2].id, { bpm: 60 })
+
+  it('forward lands on a bar start two bars later', () => {
+    expect(jumpBars(t, 14_000, 2)).toBe(18_000)
+    expect(jumpBars(t, 14_700, 2)).toBe(18_000) // from mid-bar: counted from this bar's start
+  })
+
+  it('back from just after a bar start goes two whole bars back', () => {
+    expect(jumpBars(t, 18_100, -2)).toBe(14_000)
+  })
+
+  it('back from deep inside a bar counts that bar’s start as the first step', () => {
+    expect(jumpBars(t, 18_900, -2)).toBe(16_000)
+  })
+
+  it('follows each section’s own tempo across a beat switch', () => {
+    expect(jumpBars(t, 98_000, 2)).toBe(104_000) // 98→100 (end of the 120 BPM part), then one 4 s bar
+    expect(jumpBars(t, 104_100, -2)).toBe(98_000) // 104→100, then back into the 2 s bars
+  })
+
+  it('without a tempo it returns null, so the player jumps by seconds', () => {
+    expect(jumpBars(t, 5000, 2)).toBeNull()
+    expect(jumpBars(emptyTiming(DUR), 5000, -2)).toBeNull()
+  })
+
+  it('stays inside the song', () => {
+    expect(jumpBars(t, 10_300, -2)).toBe(0) // back into the no-tempo part: its start
+    expect(jumpBars(t, DUR - 1000, 2)).toBe(DUR - 1)
+  })
+})

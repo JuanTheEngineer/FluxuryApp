@@ -407,3 +407,46 @@ export function gridTicks(t: Timing, w0: number, w1: number): GridTick[] {
   }
   return out
 }
+
+// --- Player (Step D) ---
+
+/** Start of the bar under `ms`, in its section's own grid. Null without a tempo. */
+function barStartAt(t: Timing, ms: number): number | null {
+  const s = sectionAt(t, ms)
+  const b = s && beatMs(s)
+  if (!s || !b) return null
+  const bar = b * s.beatsPerBar
+  return s.startMs + Math.max(0, Math.floor((ms - s.startMs) / bar + 1e-6)) * bar
+}
+
+/**
+ * Where ⏮ / ⏭ land: `n` bars back or forward, on a bar start, following each
+ * section's own tempo across a beat switch. Like a music player's "previous"
+ * button, going back from more than half a beat into a bar counts the start
+ * of that bar as the first step. Null when the playhead's section has no
+ * tempo (the player then jumps by seconds).
+ */
+export function jumpBars(t: Timing, ms: number, n: number): number | null {
+  const s0 = sectionAt(t, ms)
+  const b0 = s0 && beatMs(s0)
+  const start = barStartAt(t, ms)
+  if (!s0 || !b0 || start == null || n === 0) return null
+  const end = Math.max(0, t.durationMs - 1)
+  let x = start
+  let steps = Math.abs(n)
+  if (n < 0 && ms - start > b0 / 2) steps -= 1
+  for (let k = 0; k < steps; k++) {
+    if (n < 0) {
+      if (x <= 0) break
+      const prev = x - 1
+      x = barStartAt(t, prev) ?? sectionAt(t, prev)!.startMs
+    } else {
+      const s = sectionAt(t, x)!
+      const b = beatMs(s)
+      const next = b ? x + b * s.beatsPerBar : s.endMs
+      x = next >= s.endMs - 1 ? s.endMs : (barStartAt(t, next) ?? next)
+      if (x >= end) break
+    }
+  }
+  return Math.round(Math.min(Math.max(0, x), end))
+}
