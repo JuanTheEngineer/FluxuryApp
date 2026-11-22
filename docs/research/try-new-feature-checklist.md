@@ -75,4 +75,6 @@ Every feature built so far in the timeline view, one per line, so Juan can rate 
 | d7 | Speaker icon opens a vertical volume slider, with mute / unmute | | |
 | d8 | The slider closes 1.5 s after you let go, or on a tap elsewhere | | |
 | d9 | PIN in the player's right corner; Unpin next to the time | | |
-| d10 | The classic editor keeps the classic player | | |
+| d10 | The classic editor and the beat list use the same player, with a seek bar, 5 s jumps and the song loop | | Changed 2026-11-21: one player across the app |
+| d11 | WRITE in the player's right corner on the beat list | | |
+| d12 | "Pick a beat to hear it" when no beat is selected | | |
