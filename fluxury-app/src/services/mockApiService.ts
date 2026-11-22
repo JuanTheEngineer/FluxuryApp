@@ -64,6 +64,8 @@ export class MockStorage {
       name: payload.name || 'Untitled Session',
       author: payload.author || this.user.name,
       beatUrl: payload.beatUrl || '',
+      // Keep the beat, like the real API does (the demo dropped it, so new sessions had no beat).
+      ...(payload.beatId ? { beatId: payload.beatId } : {}),
       artworkUrl: payload.artworkUrl || `https://picsum.photos/300/300?random=${Date.now()}`,
       script: JSON.stringify({ ops: [{ insert: '\n' }] }),
       userId: this.user.sub,

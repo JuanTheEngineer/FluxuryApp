@@ -353,11 +353,11 @@
       :artwork-url="playerArtwork"
       :title="sessionBeat?.name"
       :subtitle="sessionBeat?.creator ? `prod. ${sessionBeat.creator}` : undefined"
-      :jump-to="jumpForPlayer"
-      :jump-label="nowPos?.bar != null ? '2 bars' : '5 s'"
+      :jump-to="timelineOn ? jumpForPlayer : undefined"
+      :jump-label="timelineOn && nowPos?.bar != null ? '2 bars' : '5 s'"
       :meter="playerMeter"
-      :can-loop-section="timing.sections.length > 0"
-      :loop-range="loopRange"
+      :can-loop-section="timelineOn && timing.sections.length > 0"
+      :loop-range="timelineOn ? loopRange : null"
       @beat-audible="onBeatAudible"
       @update:playbackState="onPlaybackStateUpdate"
       @time="onPlayerTime"
@@ -393,20 +393,21 @@
       v-else-if="beatStatus === 'unknown' && lifecycleState !== 'error' && route.params.id"
       data-testid="player-skeleton"
       aria-hidden="true"
-      class="fixed bottom-0 left-0 right-0 bg-surface-elevated border-t border-slate-700 p-4 shadow-2xl flex flex-col gap-2 z-40 animate-pulse motion-reduce:animate-none"
+      class="fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-700 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] z-40 animate-pulse motion-reduce:animate-none"
     >
-      <div class="flex justify-between items-center">
+      <!-- Same shape as the player: name row, timeline row, five controls -->
+      <div class="flex justify-between items-center min-h-[40px]">
         <div class="h-4 w-32 rounded bg-slate-700/60" />
         <div class="h-3 w-16 rounded bg-slate-700/50" />
       </div>
-      <div class="h-1.5 w-full rounded bg-slate-700/60" />
-      <div class="flex gap-2">
-        <div class="h-8 w-11 rounded-lg bg-slate-700/60" />
-        <div class="h-8 w-14 rounded-lg bg-slate-700/60" />
-        <div class="h-8 w-11 rounded-lg bg-slate-700/60" />
-        <div class="h-8 w-16 rounded-lg bg-slate-700/60" />
+      <div class="h-1 my-2 w-full rounded bg-slate-700/60" />
+      <div class="flex items-center justify-between">
+        <div class="h-[52px] w-14 rounded-2xl bg-slate-700/40" />
+        <div class="h-[52px] w-14 rounded-2xl bg-slate-700/60" />
+        <div class="h-16 w-16 rounded-full bg-slate-700/70" />
+        <div class="h-[52px] w-14 rounded-2xl bg-slate-700/60" />
+        <div class="h-14 w-14 rounded-2xl bg-slate-700/40" />
       </div>
-      <div class="h-1.5 w-full rounded bg-slate-700/50" />
     </div>
   </div>
 </template>

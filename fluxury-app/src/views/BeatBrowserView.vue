@@ -34,6 +34,15 @@ const filtered = computed(() =>
 /** First load still running: show placeholder rows, not "No beats yet". A list already loaded shows at once. */
 const beatsLoading = computed(() => !store.beatsLoaded && store.beats.length === 0 && !store.error)
 
+// BeatSummary's generated type lacks creator and thumbnailUrl (BACKLOG Batch D, one API contract).
+const playerBeat = computed(() => {
+  const b = (selectedBeat.value ?? {}) as { creator?: unknown; thumbnailUrl?: unknown }
+  return {
+    creator: typeof b.creator === 'string' ? b.creator : '',
+    thumbnailUrl: typeof b.thumbnailUrl === 'string' ? b.thumbnailUrl : '',
+  }
+})
+
 const submitUrl = async () => {
   isSubmitting.value = true
   try {
@@ -246,6 +255,13 @@ onMounted(() => {
     <!-- Write to this beat button (fixed above player) — REMOVED, moved to BeatPlayer -->
 
     <!-- Beat Player with write action -->
-    <BeatPlayer :beatUrl="selectedBeat?.path" :showWriteButton="!!selectedBeat && authStore.isAuthenticated" @start-session="startSessionWithBeat" />
+    <BeatPlayer
+      :beatUrl="selectedBeat?.path"
+      :title="selectedBeat?.name"
+      :subtitle="playerBeat.creator ? `prod. ${playerBeat.creator}` : undefined"
+      :artwork-url="playerBeat.thumbnailUrl"
+      :showWriteButton="!!selectedBeat && authStore.isAuthenticated"
+      @start-session="startSessionWithBeat"
+    />
   </div>
 </template>

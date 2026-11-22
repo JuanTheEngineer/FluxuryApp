@@ -1,12 +1,15 @@
 <template>
-  <!-- Timeline view ("Try new") player, as in mockup v6: the beat's artwork
-       behind it, a big round Play in the middle, ⏮ / ⏭ by bars, Loop on the
-       left, the page's Pin on the right, volume behind the speaker icon.
-       Same audio as the classic player below; only the controls differ. -->
+  <!-- One player for the whole app, as in mockup v6: the beat's artwork behind
+       it, a big round Play in the middle, ⏮ / ⏭, Loop on the left, a page
+       action on the right (Pin in the timeline view, Write on the beat list),
+       volume behind the speaker icon.
+       The timeline view has the song strip as its timeline and bar-aware
+       jumps; everywhere else (beat list, classic editor) there's no tempo, so
+       the player shows its own seek bar and jumps 5 s. -->
   <div
-    v-if="beatUrl && variant === 'timeline'"
+    v-if="beatUrl"
     data-testid="beat-player"
-    data-variant="timeline"
+    :data-variant="variant === 'timeline' ? 'timeline' : 'plain'"
     class="fixed bottom-0 left-0 right-0 border-t border-slate-700 bg-slate-900 bg-cover bg-center"
     :class="volumeOpen ? 'z-[60]' : 'z-40'"
     :style="artworkUrl ? { backgroundImage: `url(&quot;${artworkUrl}&quot;)` } : { backgroundImage: 'linear-gradient(120deg,#4c1d95,#831843 60%,#78350f)' }"
@@ -85,8 +88,9 @@
           </div>
         </div>
 
-        <!-- Beats in the current bar (when the section has a tempo) -->
-        <div class="flex gap-1 h-1 my-2" aria-hidden="true">
+        <!-- Timeline view: beats in the current bar (the song strip is the timeline).
+             Elsewhere: the player's own seek bar. -->
+        <div v-if="variant === 'timeline'" class="flex gap-1 h-1 my-2" aria-hidden="true">
           <template v-if="meter">
             <span
               v-for="k in meter.beats"
@@ -96,6 +100,20 @@
             />
           </template>
         </div>
+        <input
+          v-else
+          type="range"
+          data-testid="seek-bar"
+          aria-label="Position in the beat"
+          min="0"
+          :max="duration || 100"
+          step="0.1"
+          v-model.number="currentTime"
+          :disabled="duration === 0"
+          class="seek w-full my-2"
+          :style="{ '--fill': (duration ? (currentTime / duration) * 100 : 0) + '%' }"
+          @input="seekAudio"
+        />
 
         <div class="flex items-center justify-between">
           <button
@@ -145,91 +163,30 @@
             <span class="text-[9px] text-slate-300">{{ jumpLabel }}</span>
           </button>
           <div class="w-14 flex justify-end">
-            <slot name="actions" />
+            <slot name="actions">
+              <button
+                v-if="showWriteButton"
+                type="button"
+                data-testid="write-to-beat"
+                aria-label="Write to this beat"
+                class="w-14 h-14 rounded-2xl bg-amber-500 text-black flex flex-col items-center justify-center gap-0.5 hover:bg-amber-400 active:scale-95 transition"
+                @click="emit('start-session')"
+              >
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                <span class="text-[9px] font-bold tracking-wider">WRITE</span>
+              </button>
+            </slot>
           </div>
         </div>
       </template>
     </div>
   </div>
-
-  <div
-      v-else-if="beatUrl"
-      data-testid="beat-player"
-      class="fixed bottom-0 left-0 right-0 bg-surface-elevated border-t border-slate-700 p-4 shadow-2xl flex flex-col gap-2 transition-all z-40"
-  >
-    <!-- Error State -->
-    <div v-if="loadError" class="text-center text-red-400 text-sm">
-      {{ loadError }}
-    </div>
-
-    <!-- Main Player UI. Rendered while the audio loads too (controls disabled),
-         so the bar keeps its height instead of growing from a one-line message. -->
-    <div v-else :aria-busy="isLoading">
-      <div class="flex justify-between items-center">
-        <span class="text-sm font-medium text-slate-100">{{ filename }}</span>
-        <span v-if="isLoading" class="text-xs text-amber-500" role="status">Loading beat…</span>
-        <span v-else class="text-xs text-slate-400">{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
-      </div>
-
-      <!-- Progress Bar -->
-      <input
-          type="range"
-          min="0"
-          :max="duration || 100"
-          step="0.1"
-          v-model.number="currentTime"
-          @input="seekAudio"
-          :disabled="duration === 0"
-          class="w-full"
-      />
-
-      <!-- Controls -->
-      <div class="flex gap-2 items-center flex-wrap">
-        <button @click="skip(-5)" :disabled="!canControl" class="px-3 py-1.5 bg-slate-700 text-slate-200 rounded-lg text-sm hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">-5s</button>
-        <button @click="togglePlay" :disabled="!canControl || duration === 0" class="px-4 py-1.5 bg-amber-500 text-black rounded-lg text-sm font-medium hover:bg-amber-400 disabled:opacity-40 transition-colors">
-          {{ isPlaying ? 'Pause' : 'Play' }}
-        </button>
-        <button @click="skip(5)" :disabled="!canControl" class="px-3 py-1.5 bg-slate-700 text-slate-200 rounded-lg text-sm hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">+5s</button>
-        <button @click="toggleLoop" :disabled="!canControl" class="px-3 py-1.5 bg-slate-700 text-slate-200 rounded-lg text-sm hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-          {{ isLooping ? 'Loop ∞' : 'Loop Off' }}
-        </button>
-
-        <!-- Write button -->
-        <button
-          v-if="props.showWriteButton"
-          @click="emit('start-session')"
-          class="ml-auto px-4 py-1.5 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-500 transition-colors"
-        >
-          ✍️ Write
-        </button>
-
-        <!-- Extra controls from the page (the timeline editor's Pin), right side, near the thumb -->
-        <div v-if="$slots.actions" class="ml-auto flex items-center gap-2">
-          <slot name="actions" />
-        </div>
-      </div>
-
-      <!-- Volume -->
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-slate-400">Vol</span>
-        <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.1"
-            v-model.number="volume"
-            @input="updateVolume"
-            class="flex-1"
-        />
-        <span class="text-xs text-slate-400 w-8">{{ Math.round(volume * 100) }}%</span>
-      </div>
-    </div>
-  </div>
   <div
       v-else
-      class="fixed bottom-0 left-0 right-0 bg-surface-elevated border-t border-slate-700 p-4 text-center text-slate-500 z-40"
+      data-testid="beat-player-empty"
+      class="fixed bottom-0 left-0 right-0 z-40 bg-slate-900 border-t border-slate-700 px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] text-center text-sm text-slate-400"
   >
-    No Song Selected
+    Pick a beat to hear it
   </div>
 </template>
 
@@ -585,3 +542,33 @@ function seekTo(seconds: number) {
 }
 defineExpose({ getPosition, seekTo })
 </script>
+
+<style scoped>
+/* Seek bar where there's no song strip: a thin track, filled up to the playhead, with a round thumb. */
+.seek {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.seek:disabled { cursor: default; opacity: 0.5; }
+.seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #f8fafc var(--fill), rgba(148, 163, 184, 0.35) var(--fill));
+}
+.seek::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.35); }
+.seek::-moz-range-progress { height: 4px; border-radius: 999px; background: #f8fafc; }
+.seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #f8fafc;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.seek::-moz-range-thumb { width: 14px; height: 14px; border: none; border-radius: 50%; background: #f8fafc; }
+.seek:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; border-radius: 4px; }
+</style>

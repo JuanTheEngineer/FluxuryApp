@@ -46,17 +46,18 @@ test.describe('Creative Core Loop E2E', () => {
     // Click a beat to select it
     await page.getByText('Die Trying (PND x Drake)').click()
 
-    // Wait for "Write to this beat" button to appear
-    await expect(page.getByText('Write to this beat')).toBeVisible({ timeout: 5000 })
+    // The player's Write button (an icon with "WRITE"; its name is "Write to this beat")
+    const write = page.getByRole('button', { name: 'Write to this beat' })
+    await expect(write).toBeVisible({ timeout: 5000 })
 
     // Click it
-    await page.getByText('Write to this beat').click()
+    await write.click()
 
     // Should navigate to the editor with a new session
     await expect(page.locator('[data-testid="script-editor"]')).toBeVisible({ timeout: 10000 })
 
-    // Beat player should show the beat filename
-    await expect(page.getByText('dietrying')).toBeVisible({ timeout: 5000 })
+    // Beat player should show the beat's name
+    await expect(page.getByTestId('beat-player')).toContainText('Die Trying', { timeout: 5000 })
   })
 
 })

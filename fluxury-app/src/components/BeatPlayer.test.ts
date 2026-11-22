@@ -65,9 +65,8 @@ describe('BeatPlayer enhancements', () => {
 
       // Simulate user pressing play
       howlInstance.playing.mockReturnValue(false)
-      await wrapper.find('button').findAll('button')
       // Find the Play button and click it
-      const playButton = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const playButton = wrapper.find('[data-testid="play-toggle"]')
       expect(playButton).toBeDefined()
       await playButton!.trigger('click')
 
@@ -80,7 +79,7 @@ describe('BeatPlayer enhancements', () => {
 
       // First play
       howlInstance.playing.mockReturnValue(false)
-      const playButton = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const playButton = wrapper.find('[data-testid="play-toggle"]')
       await playButton!.trigger('click')
 
       // After first play, the button text changes to 'Pause'
@@ -88,7 +87,7 @@ describe('BeatPlayer enhancements', () => {
 
       // Pause then play again
       howlInstance.playing.mockReturnValue(true)
-      const pauseButton = wrapper.findAll('button').find(b => b.text() === 'Pause')
+      const pauseButton = wrapper.find('[data-testid="play-toggle"]')
       if (pauseButton) {
         await pauseButton.trigger('click')
       }
@@ -96,7 +95,7 @@ describe('BeatPlayer enhancements', () => {
 
       // Play again
       howlInstance.playing.mockReturnValue(false)
-      const playButton2 = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const playButton2 = wrapper.find('[data-testid="play-toggle"]')
       if (playButton2) {
         await playButton2.trigger('click')
       }
@@ -111,7 +110,7 @@ describe('BeatPlayer enhancements', () => {
 
       // First play
       firstHowl.playing.mockReturnValue(false)
-      const playButton = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const playButton = wrapper.find('[data-testid="play-toggle"]')
       await playButton!.trigger('click')
 
       expect(wrapper.emitted('beat-audible')).toHaveLength(1)
@@ -125,7 +124,7 @@ describe('BeatPlayer enhancements', () => {
       // Play on the new beat
       const secondHowl = getHowlInstance()
       secondHowl.playing.mockReturnValue(false)
-      const newPlayButton = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const newPlayButton = wrapper.find('[data-testid="play-toggle"]')
       await newPlayButton!.trigger('click')
 
       // Should have fired again for the new session
@@ -145,7 +144,7 @@ describe('BeatPlayer enhancements', () => {
       expect(howlInstance.play).not.toHaveBeenCalled()
 
       // The button should say 'Play' (not playing)
-      const playButton = wrapper.findAll('button').find(b => b.text() === 'Play')
+      const playButton = wrapper.find('[data-testid="play-toggle"]')
       expect(playButton).toBeDefined()
     })
   })
@@ -193,14 +192,11 @@ describe('BeatPlayer enhancements', () => {
       const howlInstance = getHowlInstance()
       howlInstance.seek.mockReturnValue(10)
 
-      // Find the volume range input and change it
-      const volumeInput = wrapper.findAll('input[type="range"]').find(
-        input => input.attributes('max') === '1'
-      )
-      expect(volumeInput).toBeDefined()
-
-      await volumeInput!.setValue(0.5)
-      await volumeInput!.trigger('input')
+      // The speaker opens the volume slider; the arrow keys change it
+      await wrapper.find('[data-testid="volume-button"]').trigger('click')
+      const slider = wrapper.find('[data-testid="volume-slider"]')
+      expect(slider.exists()).toBe(true)
+      await slider.trigger('keydown', { key: 'ArrowDown' })
       await nextTick()
 
       const emitted = wrapper.emitted('update:playbackState')
@@ -222,7 +218,7 @@ describe('BeatPlayer enhancements', () => {
       howlInstance.loop.mockReturnValue(true)
 
       // Find the loop toggle button
-      const loopButton = wrapper.findAll('button').find(b => b.text().includes('Loop'))
+      const loopButton = wrapper.find('[data-testid="loop-toggle"]')
       expect(loopButton).toBeDefined()
       await loopButton!.trigger('click')
       await nextTick()
@@ -271,10 +267,10 @@ describe('BeatPlayer while the audio loads', () => {
 
     expect(w.text()).toContain('Loading beat…')
     expect(w.text()).not.toContain('Loading audio')
-    const buttons = w.findAll('button')
-    expect(buttons.map((b) => b.text())).toEqual(expect.arrayContaining(['-5s', 'Play', '+5s']))
-    expect(buttons.every((b) => b.attributes('disabled') !== undefined)).toBe(true)
-    expect(w.findAll('input[type="range"]')).toHaveLength(2)
+    for (const id of ['jump-back', 'play-toggle', 'jump-forward', 'loop-toggle']) {
+      expect(w.find(`[data-testid="${id}"]`).attributes('disabled')).toBeDefined()
+    }
+    expect(w.findAll('input[type="range"]')).toHaveLength(1) // the seek bar (volume is behind the speaker)
   })
 
   it('enables the controls once the audio has loaded', async () => {
@@ -284,7 +280,65 @@ describe('BeatPlayer while the audio loads', () => {
     await nextTick()
 
     expect(w.text()).not.toContain('Loading beat…')
-    const play = w.findAll('button').find((b) => b.text() === 'Play')!
+    const play = w.find('[data-testid="play-toggle"]')
     expect(play.attributes('disabled')).toBeUndefined()
   })
+})
+
+describe('BeatPlayer layouts', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    MockedHowl.mockClear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  async function mountWith(props: Record<string, unknown>, slots: Record<string, string> = {}) {
+    const w = mount(BeatPlayer, { props: { beatUrl: '/beats/test.wav', ...props }, slots })
+    vi.advanceTimersByTime(1)
+    await flushPromises()
+    await nextTick()
+    return w
+  }
+
+  it('everywhere but the timeline: a seek bar, 5 s jumps, and the song loop', async () => {
+    const w = await mountWith({})
+    expect(w.find('[data-testid="beat-player"]').attributes('data-variant')).toBe('plain')
+    expect(w.find('[data-testid="seek-bar"]').exists()).toBe(true)
+    expect(w.find('[data-testid="jump-forward"]').text()).toContain('5 s')
+    expect(w.find('[data-testid="loop-toggle"]').attributes('aria-label')).toBe('Loop the song')
+  })
+
+  it('the timeline view: no seek bar (the song strip is the timeline), the page decides the jumps', async () => {
+    const jumpTo = vi.fn(() => 18_000)
+    const w = await mountWith({ variant: 'timeline', jumpTo, jumpLabel: '2 bars', canLoopSection: true })
+    expect(w.find('[data-testid="beat-player"]').attributes('data-variant')).toBe('timeline')
+    expect(w.find('[data-testid="seek-bar"]').exists()).toBe(false)
+    expect(w.find('[data-testid="jump-forward"]').text()).toContain('2 bars')
+    await w.find('[data-testid="jump-forward"]').trigger('click')
+    expect(jumpTo).toHaveBeenCalledWith(0, 1)
+    expect(getHowl().seek).toHaveBeenCalledWith(18)
+    await w.find('[data-testid="loop-toggle"]').trigger('click')
+    expect(w.emitted('section-loop')).toHaveLength(1)
+  })
+
+  it('the beat list: a Write button on the right, unless the page puts its own action there', async () => {
+    const w = await mountWith({ showWriteButton: true })
+    await w.find('[data-testid="write-to-beat"]').trigger('click')
+    expect(w.emitted('start-session')).toHaveLength(1)
+    const withPin = await mountWith({ showWriteButton: true }, { actions: '<button data-testid="pin">PIN</button>' })
+    expect(withPin.find('[data-testid="write-to-beat"]').exists()).toBe(false)
+    expect(withPin.find('[data-testid="pin"]').exists()).toBe(true)
+  })
+
+  it('shows the beat name and producer, and the artwork behind the controls', async () => {
+    const w = await mountWith({ title: 'Die Trying', subtitle: 'prod. PND', artworkUrl: 'https://img.example/x.jpg' })
+    expect(w.text()).toContain('Die Trying')
+    expect(w.text()).toContain('prod. PND')
+    expect(w.find('[data-testid="beat-player"]').attributes('style')).toContain('https://img.example/x.jpg')
+  })
+
+  function getHowl() {
+    const r = MockedHowl.mock.results
+    return r[r.length - 1]?.value as any
+  }
 })

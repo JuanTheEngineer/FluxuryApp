@@ -630,10 +630,30 @@ test('Step D: the v6 player in Try new; bar jumps, section loop, volume popover;
   await page.getByTestId('pin-line').click()
   await expect(first).toHaveAttribute('data-time', /\d+/)
 
-  // The classic editor keeps the classic player.
+  // The classic editor has the same player, with its own seek bar and 5 s jumps instead of bars.
   await page.getByTestId('session-menu').click()
   await page.getByTestId('switch-to-classic').click()
-  await expect(player).not.toHaveAttribute('data-variant', 'timeline')
-  await expect(player).toContainText('Play')
+  await expect(player).toHaveAttribute('data-variant', 'plain')
+  await expect(page.getByTestId('seek-bar')).toBeVisible()
+  await expect(page.getByTestId('jump-forward')).toContainText('5 s')
+  await expect(page.getByTestId('loop-toggle')).toHaveAttribute('aria-label', 'Loop the song')
   await expect(page.getByTestId('pin-line')).toHaveCount(0)
+})
+
+test('Beat list: the same player, with a seek bar and Write; no bar jumps', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/beats')
+  await expect(page.getByTestId('beat-player-empty')).toContainText('Pick a beat')
+  await page.getByText('Die Trying (PND x Drake)').click()
+  const player = page.getByTestId('beat-player')
+  await expect(player).toHaveAttribute('data-variant', 'plain')
+  await expect(player).toContainText('Die Trying')
+  await expect(page.getByTestId('seek-bar')).toBeVisible()
+  await expect(page.getByTestId('jump-forward')).toContainText('5 s')
+  await expect(page.getByTestId('write-to-beat')).toBeVisible()
+  await expect(page.getByTestId('pin-line')).toHaveCount(0)
+  await expect(page.getByTestId('play-toggle')).toBeEnabled({ timeout: 10_000 })
+  await page.getByTestId('jump-forward').click()
+  await expect(player).toContainText('0:05')
+  await page.screenshot({ path: test.info().outputPath('beat-list-player.png') })
 })
