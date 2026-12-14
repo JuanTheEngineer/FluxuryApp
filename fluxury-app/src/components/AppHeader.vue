@@ -10,13 +10,17 @@
     </nav>
 
     <div class="flex items-center gap-2">
-      <button
+      <!-- Account: change password and log out live there -->
+      <router-link
           v-if="auth.user"
-          @click="auth.logout"
-          class="text-xs text-slate-400 hover:text-slate-100 transition-colors"
+          to="/account"
+          data-testid="account-link"
+          :aria-label="`Account (${auth.user.username})`"
+          class="w-8 h-8 rounded-full bg-slate-700 text-slate-100 text-sm font-semibold flex items-center justify-center hover:bg-slate-600 transition-colors"
+          active-class="ring-2 ring-amber-500"
       >
-        Logout
-      </button>
+        {{ (auth.user.username || '?').slice(0, 1).toUpperCase() }}
+      </router-link>
       <router-link
           v-else
           to="/login"

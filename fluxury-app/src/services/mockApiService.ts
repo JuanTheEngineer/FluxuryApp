@@ -291,6 +291,14 @@ export const mockAuthService = {
 
   async logout() {
     return _storage.logout()
+  },
+
+  /** Demo: any current password works except "wrong-password", which fails like Cognito does. */
+  async changePassword(oldPassword: string, _newPassword: string) {
+    await simulateDelay(600)
+    if (oldPassword === 'wrong-password') {
+      throw Object.assign(new Error('Incorrect username or password.'), { name: 'NotAuthorizedException' })
+    }
   }
 }
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { authApi } from '@/services/api'
 import type { AuthUser } from '@/services/api'
 import { signInMarker } from '@/services/signInMarker'
+import { changePasswordError, meetsPasswordRules } from '@/services/passwordRules'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -120,6 +121,20 @@ export const useAuthStore = defineStore('auth', {
         this.error = error.message || 'Logout failed'
       } finally {
         this.isLoading = false
+      }
+    },
+
+    /** Change the signed-in user's password. Resolves with a plain error sentence on failure. */
+    async changePassword(oldPassword: string, newPassword: string): Promise<{ success: true } | { success: false; error: string }> {
+      if (!meetsPasswordRules(newPassword)) {
+        return { success: false, error: 'The new password doesn’t meet the rules below.' }
+      }
+      try {
+        await authApi.changePassword(oldPassword, newPassword)
+        return { success: true }
+      } catch (err) {
+        console.warn('Change password failed:', (err as { name?: string })?.name)
+        return { success: false, error: changePasswordError(err) }
       }
     },
 

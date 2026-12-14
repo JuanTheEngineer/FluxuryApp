@@ -47,6 +47,8 @@ export interface AuthApiContract {
     password: string,
   ): Promise<{ success: boolean; user?: AuthUser }>
   logout(): Promise<{ success: boolean }>
+  /** Change the signed-in user's password. Throws (Cognito error name) on failure. */
+  changePassword(oldPassword: string, newPassword: string): Promise<void>
 }
 
 /** A session script as stored, plus the version it was read at. */

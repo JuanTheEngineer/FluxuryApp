@@ -41,6 +41,11 @@ const routes = [
                 path: 'beats/add',
                 component: AddBeatView,
                 meta: { requiresAuth: true }
+            },
+            {
+                path: 'account',
+                component: () => import('@/views/AccountView.vue'),
+                meta: { requiresAuth: true }
             }
         ]
     },

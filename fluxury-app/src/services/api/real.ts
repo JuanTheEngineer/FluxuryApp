@@ -130,6 +130,10 @@ export const authApi = {
     await signOut()
     return { success: true }
   },
+  changePassword: async (oldPassword: string, newPassword: string) => {
+    const { updatePassword } = await import('aws-amplify/auth')
+    await updatePassword({ oldPassword, newPassword })
+  },
 } satisfies AuthApiContract
 
 // --- Storage API (delegates to existing S3Service static methods) ---
