@@ -80,7 +80,7 @@ What already exists:
 - Beats have a `thumbnailUrl` field, and the beat browser list shows it when it's present.
 - Sessions have an `artworkUrl` field, and `S3Service.uploadArtwork()` exists, but no UI calls it.
 
-- [ ] **Design pass first** (S): 2–3 phone-sized mockups of the player, bars (below) and session cover art; pick a direction before any code. Bars change what the player shows (bar counter, beat dots, sections), so design them together.
+- [x] **Design pass first** (S) *(done 2026-11-19: mockups v1-v6)*: 2–3 phone-sized mockups of the player, bars (below) and session cover art; pick a direction before any code. Bars change what the player shows (bar counter, beat dots, sections), so design them together.
 
 ### Bars: every lyric line linked to a bar of the beat (Batch J, **the USP**) *(requested 2026-11-18)*
 
@@ -99,21 +99,21 @@ A rap verse is counted in bars (4 beats each, 16 bars a verse, 8 a hook), and mo
 - Research framing: hypotheses H1 (the automatic guess predicts placement), H2 (snapping cuts tap error), H3 (repetition score separates beats from non-beats); lab notebook in the repo; possible ISMIR late-breaking demo.
 
 - [x] **Spike: can we find the bars in a beat automatically?** *(2026-11-18)*: Beat This! on the 6 beats. 3 are clean 4/4 (99–100% 4-beat bars, ~10 ms jitter on two of them). Errors cluster in intros and breaks without drums (lucki, kodak, pnd-time). librosa doubles the tempo on 3 beats, and kodak (81 vs 108 BPM) is unresolved. 53 s of CPU and 1.8 GB of memory for all 6, too heavy for a normal Lambda. Listening check by Juan still pending. Code and clips in scratch, not committed.
-- [ ] **Store a bar grid per beat** (M): tempo, time of the first downbeat, and the list of downbeat times (handles tempo drift). Computed once when a beat is added; manual correction ("tap to set bar 1", nudge, tap tempo), because detection will sometimes be wrong.
-- [ ] **Bar numbers beside the lyrics** (M): line N = bar N by default, starting at a chosen bar (e.g. after a 4-bar intro). Works on a blank session: numbered empty bar slots you fill in, like a lined notebook. Inserting a line pushes the following bars down.
-- [ ] **Follow the beat while it plays** (M): highlight the current bar's line (or empty slot) and show 4 beat dots for where you are inside the bar. Works with no lyrics, partial lyrics and full lyrics. Must not move the cursor or yank the scroll while you type.
-- [ ] **Loop a section** (S): loop bars 9–16 to write a hook over it. Builds on the existing loop.
+- [ ] **Store a bar grid per beat** (M) *(partly done 2026-11-20: per-session sections with a typed or tapped tempo; auto-detection per beat still open)*: tempo, time of the first downbeat, and the list of downbeat times (handles tempo drift). Computed once when a beat is added; manual correction ("tap to set bar 1", nudge, tap tempo), because detection will sometimes be wrong.
+- [x] **Bar numbers beside the lyrics** (M) *(done differently 2026-11-20: lines are pinned to times, "bar N" shown per section; see docs/research/timed-lyrics-data-model.md)*: line N = bar N by default, starting at a chosen bar (e.g. after a 4-bar intro). Works on a blank session: numbered empty bar slots you fill in, like a lined notebook. Inserting a line pushes the following bars down.
+- [x] **Follow the beat while it plays** (M) *(done 2026-11-20: playing-line highlight, lyrics follow, beat dashes)*: highlight the current bar's line (or empty slot) and show 4 beat dots for where you are inside the bar. Works with no lyrics, partial lyrics and full lyrics. Must not move the cursor or yank the scroll while you type.
+- [x] **Loop a section** (S) *(done 2026-11-21, Step D)*: loop bars 9–16 to write a hook over it. Builds on the existing loop.
 - [ ] **Later: exceptions and tools** (L): pickups (a line starting before its bar), two lines per bar, instrumental gaps, section labels (Intro/Verse/Hook), syllables per bar, and AI "write bar 12" (Release 6).
 - Open questions for Juan: one bar per line, or sometimes two? Empty bars as visible numbered lines, or only in the margin? While playing, should the view follow the beat or stay where you're typing? Sessions without a beat: no bars, or a metronome at a chosen tempo?
-- [ ] **Player shows every real beat as "audio"** (S): it derives the name from the last segment of the beat URL, and in production that's always `.../audio.wav?<signature>`. Pass the beat's real name (and creator) into `BeatPlayer` instead. *(found 2026-11-17)*
-- [ ] **Redesign the beat player: modern and mobile-first** (L). It currently looks like a first-demo interface. Keep every existing feature:
+- [x] **Player shows every real beat as "audio"** (S) *(done 2026-11-21: the player shows the beat's name and producer)*: it derives the name from the last segment of the beat URL, and in production that's always `.../audio.wav?<signature>`. Pass the beat's real name (and creator) into `BeatPlayer` instead. *(found 2026-11-17)*
+- [x] **Redesign the beat player: modern and mobile-first** (L) *(done 2026-11-21: one v6 player across the app)*. It currently looks like a first-demo interface. Keep every existing feature:
   - play/pause, -5s / +5s, loop on/off, seek bar with elapsed/total time, volume
   - "✍ Write" button when used in the beat browser (`showWriteButton`)
   - resumes position, volume and loop per session (`initialPosition`, `initialVolume`, `initialLoop`, `update:playbackState`)
   - `beat-audible` event (timing metrics), loading and error states, same-size loading layout
   - New: beat artwork and real beat name/creator. The fixed bottom bar must not hide the lyrics on small screens.
 - [ ] **Space to play/pause the beat** (B, S, decide during the design pass): only when focus isn't in a text field or on a control.
-- [ ] **Show beat artwork in the player and the session editor** (M): `BeatPlayer` never renders the beat's image. Also confirm whether the live beats actually have `thumbnailUrl` set.
+- [ ] **Show beat artwork in the player and the session editor** (M) *(player done 2026-11-21; session editor header still open)*: `BeatPlayer` never renders the beat's image. Also confirm whether the live beats actually have `thumbnailUrl` set.
 - [ ] **Session artwork** (M): let the user set or change a session's cover at any time, including after creation. Open question: upload a photo, default to the beat's artwork, or both?
 - [ ] **Show session artwork in the session list** (S)
 
