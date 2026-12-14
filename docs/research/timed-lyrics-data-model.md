@@ -262,3 +262,7 @@ Built and tested locally, not deployed. The timeline view's player follows mocku
 Not changed: the classic player; the session header (artwork, producer link); the timeline header keeps the position text.
 
 Tests: 359 unit and integration tests (6 new for `jumpBars`); 10 timeline browser tests (one new: 2-bar jumps from bar 1 to 3 to 5 and back at 120 BPM, section loop on and off, volume popover with mute and closing, Pin from the new player, classic player kept).
+
+### One player across the app: deployed and verified (2026-12-13)
+
+Pushed as `12cf920`; all 11 deployment checks passed, the live bundle `index-BehYadsh.js` contains the shared player (seek bar, WRITE, empty state), the live site loads with no script errors, and the beta test passed against www.fluxury.app. The `beta` test account password was reset first (the old one no longer matched; the account itself was confirmed and unchanged). Note: a failed Playwright run writes typed form values, the test password included, into `test-results/` (gitignored); delete it after failures.
