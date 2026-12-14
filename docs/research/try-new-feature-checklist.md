@@ -46,6 +46,7 @@ Every feature built so far in the timeline view, one per line, so Juan can rate 
 | c11 | Remove a section, Intro and Outro included, with Undo | | |
 | c12 | An older Undo goes away after a newer change | | |
 | c13 | Limits: 12 sections, warning above 4 tempo changes | | |
+| c14 | A new song starts with Intro (10 s), Verse 1, Outro (10 s) | | Added 2026-12-14 |
 | **Zoomed-in view** | | | |
 | z1 | Bars around the playhead, plain bar numbers, section name at its bar 1 | | |
 | z2 | Pinned lines as blocks; tap one to pick it and centre it | | |
