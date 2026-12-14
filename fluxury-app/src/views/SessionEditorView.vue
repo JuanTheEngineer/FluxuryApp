@@ -47,8 +47,17 @@
 
     <!-- Editor (ready/editing/saving/saved states) -->
     <div v-else>
-      <!-- Editable session title -->
-      <div class="flex items-center gap-2 mb-2">
+      <!-- Song cover and editable session title -->
+      <div class="flex items-center gap-3 mb-2">
+        <SongCover
+          :artwork-url="session?.artworkUrl"
+          :beat-thumbnail-url="sessionBeat?.thumbnailUrl"
+          :editable="authStore.isAuthenticated"
+          :busy="coverBusy"
+          shape-class="w-12 h-12 rounded-lg"
+          placeholder
+          @pick="changeCover"
+        />
         <input
           v-if="authStore.isAuthenticated && isEditingTitle"
           v-model="editableTitle"
@@ -123,6 +132,16 @@
               class="w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-slate-700/60 focus:bg-slate-700/60 focus:outline-none"
             >
               {{ sessionBeatId ? 'Change beat' : 'Choose a beat' }}
+            </button>
+            <button
+              v-if="session?.artworkUrl"
+              type="button"
+              role="menuitem"
+              data-testid="remove-cover"
+              @click="closeMenu(); removeCover()"
+              class="w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-slate-700/60 focus:bg-slate-700/60 focus:outline-none"
+            >
+              Use the beat’s picture as cover
             </button>
             <button
               ref="deleteItem"
@@ -456,6 +475,8 @@ import SongStrip from '@/components/SongStrip.vue'
 import SectionPanel from '@/components/SectionPanel.vue'
 import ZoomView from '@/components/ZoomView.vue'
 import BeatPickerDialog from '@/components/BeatPickerDialog.vue'
+import SongCover from '@/components/SongCover.vue'
+import { shrinkCover, coverError } from '@/services/cover'
 import LineTimeOverlay from '@/components/LineTimeOverlay.vue'
 import BeatPlayer from '@/components/BeatPlayer.vue'
 import SaveStatus from '@/components/SaveStatus.vue'
@@ -501,6 +522,37 @@ const sessionBeatUrl = computed(() => {
   const beat = beatStore.beats.find((b: any) => b.id === beatId)
   return beat?.path || ''
 })
+
+// --- Song cover ---
+const coverBusy = ref(false)
+async function changeCover(file: File) {
+  const s = session.value
+  if (!s || coverBusy.value) return
+  coverBusy.value = true
+  try {
+    const small = await shrinkCover(file)
+    await sessionStore.setSessionCover(s.id, small)
+    session.value = sessionStore.activeSession
+    showPinToast('Cover changed.')
+  } catch (e) {
+    console.error('Failed to change the cover:', e)
+    showPinToast(coverError(e))
+  } finally {
+    coverBusy.value = false
+  }
+}
+async function removeCover() {
+  const s = session.value
+  if (!s) return
+  try {
+    await sessionStore.setSessionCover(s.id, null)
+    session.value = sessionStore.activeSession
+    showPinToast('Using the beat’s picture as cover.')
+  } catch (e) {
+    console.error('Failed to remove the cover:', e)
+    showPinToast(coverError(e))
+  }
+}
 
 // --- Change the session's beat ---
 const beatPickerOpen = ref(false)

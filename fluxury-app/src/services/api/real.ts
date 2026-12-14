@@ -144,5 +144,6 @@ export const storageApi = {
     S3Service.downloadSessionScript(sessionId),
   uploadArtwork: (sessionId: string, file: File) =>
     S3Service.uploadArtwork(sessionId, file),
+  artworkSrc: (artworkUrl: string) => S3Service.artworkSrc(artworkUrl),
   uploadBeat: (beatId: string, file: File) => S3Service.uploadBeat(beatId, file),
 } satisfies StorageApiContract

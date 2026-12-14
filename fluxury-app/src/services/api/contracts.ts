@@ -70,7 +70,10 @@ export interface StorageApiContract {
     expectedVersion?: ExpectedVersion,
   ): Promise<{ url: string; version: string | null }>
   downloadSessionScript(sessionId: string): Promise<StoredScript>
+  /** Stores a session's cover and returns the URL to save as its artworkUrl. */
   uploadArtwork(sessionId: string, file: File): Promise<string>
+  /** Something an <img> can show for a stored artworkUrl (s3:// needs signing in). */
+  artworkSrc(artworkUrl: string): Promise<string>
   uploadBeat(beatId: string, file: File): Promise<string>
 }
 

@@ -73,18 +73,14 @@
           @click="openSession(session)"
           class="rounded-xl overflow-hidden bg-surface-elevated border border-slate-700 cursor-pointer transition hover:border-amber-500/50 hover:shadow-lg hover:shadow-amber-500/5"
       >
-        <!-- Artwork or gradient placeholder -->
-        <div class="w-full aspect-[3/1] relative overflow-hidden">
-          <img
-            v-if="session.artworkUrl"
-            :src="session.artworkUrl"
-            class="w-full h-full object-cover"
-            @error="($event.target as HTMLImageElement).style.display = 'none'"
-          />
-          <div v-else class="w-full h-full bg-gradient-to-br from-slate-800 via-slate-700 to-amber-900/30 flex items-center justify-center">
-            <span class="text-3xl opacity-30">🎤</span>
-          </div>
-        </div>
+        <!-- The song's cover: its own picture, else its beat's, else a gradient -->
+        <SongCover
+          :artwork-url="session.artworkUrl"
+          :beat-thumbnail-url="beatThumb(session)"
+          shape-class="w-full aspect-[3/1]"
+          placeholder
+          placeholder-class="text-3xl"
+        />
         <div class="p-3">
           <h3 class="text-slate-100 font-semibold">{{ session.name }}</h3>
           <p class="text-slate-400 text-sm">{{ formatRelativeTime(session.modified) }}</p>
@@ -126,11 +122,14 @@ import { useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useAuthStore } from '@/stores/authStore'
 import { useSessionDeletionStore } from '@/stores/sessionDeletionStore'
+import { useBeatStore } from '@/stores/beatStore'
 import type { SessionSummary } from '@/services/api'
+import SongCover from '@/components/SongCover.vue'
 
 const sessionStore = useSessionStore()
 const authStore = useAuthStore()
 const deletion = useSessionDeletionStore()
+const beatStore = useBeatStore()
 const search = ref('')
 const router = useRouter()
 
@@ -152,8 +151,17 @@ const recentSessions = computed(() => [...visibleSessions.value].sort((a, b) => 
 const lastEditedSession = computed(() => recentSessions.value[0] ?? null)
 
 onMounted(async () => {
+  // The beat list gives each song without its own cover its beat's picture.
+  if (!beatStore.beatsLoaded) void beatStore.fetchBeats()
   await sessionStore.fetchSessions()
 })
+
+/** The picture of a session's beat (BeatSummary's generated type lacks thumbnailUrl: BACKLOG Batch D). */
+function beatThumb(s: SessionSummary): string {
+  const id = (s as { beatId?: string }).beatId
+  const b = id ? (beatStore.beats.find((x) => x.id === id) as { thumbnailUrl?: unknown } | undefined) : undefined
+  return typeof b?.thumbnailUrl === 'string' ? b.thumbnailUrl : ''
+}
 
 const sortedFilteredSessions = computed(() => {
   const query = search.value.toLowerCase()

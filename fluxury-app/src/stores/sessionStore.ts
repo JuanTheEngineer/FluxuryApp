@@ -201,6 +201,19 @@ export const useSessionStore = defineStore('sessionStore', {
       }
     },
 
+    /**
+     * Set (a File) or remove (null) a session's own cover. Removing makes it
+     * show its beat's picture again. Throws on failure, nothing changed then.
+     */
+    async setSessionCover(id: string, file: File | null): Promise<void> {
+      const artworkUrl = file ? await storageApi.uploadArtwork(id, file) : ''
+      await sessionsApi.updateSession(id, { artworkUrl })
+      // Keep the open copy in step: every lyrics save also sends artworkUrl.
+      if (this.activeSession?.id === id) this.activeSession = { ...this.activeSession, artworkUrl } as typeof this.activeSession
+      const i = this.sessions.findIndex((s) => s.id === id)
+      if (i !== -1) this.sessions[i] = { ...this.sessions[i], artworkUrl } as (typeof this.sessions)[number]
+    },
+
     /** Give a session a different beat. Throws if the server refuses. */
     async changeSessionBeat(id: string, beatId: string): Promise<void> {
       await sessionsApi.updateSession(id, { beatId })

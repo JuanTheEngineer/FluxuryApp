@@ -66,7 +66,8 @@ export class MockStorage {
       beatUrl: payload.beatUrl || '',
       // Keep the beat, like the real API does (the demo dropped it, so new sessions had no beat).
       ...(payload.beatId ? { beatId: payload.beatId } : {}),
-      artworkUrl: payload.artworkUrl || `https://picsum.photos/300/300?random=${Date.now()}`,
+      // No cover of its own: like the real app, it shows its beat's picture.
+      artworkUrl: payload.artworkUrl || '',
       script: JSON.stringify({ ops: [{ insert: '\n' }] }),
       userId: this.user.sub,
       created: new Date().toISOString(),
@@ -255,12 +256,18 @@ export const mockS3Service = {
   },
 
   async uploadArtwork(sessionId: string, file: File) {
-    await simulateDelay(1500)
+    await simulateDelay(600)
     console.log('📁 Mock S3: Uploading artwork for session', sessionId)
+    // The picture itself, as a data: URL, so the demo shows what was uploaded (and works offline).
+    return await new Promise<string>((resolve, reject) => {
+      const r = new FileReader()
+      r.onload = () => resolve(String(r.result))
+      r.onerror = () => reject(r.error)
+      r.readAsDataURL(file)
+    })
+  },
 
-    // Create a fake URL for the uploaded artwork
-    const artworkUrl = `https://picsum.photos/300/300?random=${Date.now()}`
-
+  async artworkSrc(artworkUrl: string) {
     return artworkUrl
   },
 
