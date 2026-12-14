@@ -48,6 +48,20 @@ beforeEach(() => {
 })
 
 describe('script fields the editor does not edit', () => {
+  it('changing the beat sends only beatId, updates the open session, and a cleared timing is not saved', async () => {
+    const store = await freshStore()
+    store.sessions = [{ id: 's1', name: 'Late Night', beatId: 'beat-1' }] as any
+    await store.loadScript('s1', 's3://b/sessions/s1/script.json')
+    await store.changeSessionBeat('s1', 'beat-2')
+    expect(api.updateSession).toHaveBeenCalledWith('s1', { beatId: 'beat-2' })
+    expect((store.activeSession as any).beatId).toBe('beat-2')
+    expect((store.sessions[0] as any).beatId).toBe('beat-2')
+    store.setScriptExtra('s1', 'timing', undefined)
+    await store.saveScript('s1', timedDelta)
+    expect(uploadedBody()).not.toHaveProperty('timing')
+    expect(uploadedBody().someFutureField).toEqual([1, 2])
+  })
+
   it('survive a save: timing and unknown future fields go back unchanged', async () => {
     const store = await freshStore()
     await store.loadScript('s1', 's3://b/sessions/s1/script.json')

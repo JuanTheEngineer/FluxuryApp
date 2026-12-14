@@ -296,6 +296,9 @@ watch(() => props.beatUrl, (url) => {
 
   isLoading.value = true
   loadError.value = null
+  // A new beat: its length is unknown until it loads (the page redraws the timeline then).
+  duration.value = 0
+  currentTime.value = 0
 
   // Apply initial props for the new sound
   volume.value = props.initialVolume ?? 0.8

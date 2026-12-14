@@ -116,6 +116,15 @@
               Switch to classic editor
             </button>
             <button
+              type="button"
+              role="menuitem"
+              data-testid="change-beat"
+              @click="closeMenu(); beatPickerOpen = true"
+              class="w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-slate-700/60 focus:bg-slate-700/60 focus:outline-none"
+            >
+              {{ sessionBeatId ? 'Change beat' : 'Choose a beat' }}
+            </button>
+            <button
               ref="deleteItem"
               type="button"
               role="menuitem"
@@ -137,9 +146,9 @@
       <div v-if="beatStatus === 'none'" class="bg-slate-800/50 border border-slate-700 border-dashed rounded-lg px-3 py-2 mb-3 text-sm text-slate-400 flex items-center gap-2">
         <span>🎵</span>
         <span>No beat selected</span>
-        <router-link v-if="authStore.isAuthenticated" to="/beats" class="text-amber-500 hover:text-amber-400 ml-auto text-xs">
+        <button v-if="authStore.isAuthenticated" type="button" data-testid="choose-beat" class="text-amber-500 hover:text-amber-400 ml-auto text-xs" @click="beatPickerOpen = true">
           Choose a beat →
-        </router-link>
+        </button>
       </div>
 
       <!-- Deleted elsewhere: nothing is saved until the user keeps the lyrics -->
@@ -316,6 +325,16 @@
         />
       </div>
 
+      <BeatPickerDialog
+        v-if="beatPickerOpen"
+        :beats="beatStore.beats"
+        :current-beat-id="sessionBeatId"
+        :pinned-count="lineTimes.filter((l) => l.timeMs != null).length"
+        :has-sections="hasStoredSections"
+        @pick="changeBeat"
+        @close="beatPickerOpen = false"
+      />
+
       <!-- Pin feedback with Undo (same pattern as session delete) -->
       <div
         v-if="pinToast"
@@ -436,6 +455,7 @@ import {
 import SongStrip from '@/components/SongStrip.vue'
 import SectionPanel from '@/components/SectionPanel.vue'
 import ZoomView from '@/components/ZoomView.vue'
+import BeatPickerDialog from '@/components/BeatPickerDialog.vue'
 import LineTimeOverlay from '@/components/LineTimeOverlay.vue'
 import BeatPlayer from '@/components/BeatPlayer.vue'
 import SaveStatus from '@/components/SaveStatus.vue'
@@ -481,6 +501,42 @@ const sessionBeatUrl = computed(() => {
   const beat = beatStore.beats.find((b: any) => b.id === beatId)
   return beat?.path || ''
 })
+
+// --- Change the session's beat ---
+const beatPickerOpen = ref(false)
+/** Sections the writer set up (stored), as opposed to the unsaved defaults. */
+const hasStoredSections = computed(() => {
+  const id = session.value?.id
+  const t = id ? (sessionStore.scriptExtras[id]?.timing as { sections?: unknown[] } | undefined) : undefined
+  return Array.isArray(t?.sections) && t.sections.length > 0
+})
+
+/**
+ * Switch the beat. Line times stay (rule 8 of the data model); sections and
+ * tempos belong to the old beat, so they are cleared and the new beat starts
+ * with the default Intro, Verse 1, Outro.
+ */
+async function changeBeat(beatId: string) {
+  beatPickerOpen.value = false
+  const s = session.value
+  if (!s || beatId === sessionBeatId.value) return
+  try {
+    await sessionStore.changeSessionBeat(s.id, beatId)
+  } catch (e) {
+    console.error('Failed to change the beat:', e)
+    return showPinToast('Couldn’t change the beat. Check your connection and try again.')
+  }
+  session.value = { ...s, beatId } as typeof s
+  if (hasStoredSections.value) {
+    sessionStore.setScriptExtra(s.id, 'timing', undefined)
+    if (quill.value) currentDelta.value = quill.value.getContents() // autosave sends the cleared sections
+  }
+  loopSectionId.value = null
+  durationMs.value = 0 // the timeline redraws once the new beat's length is known
+  timing.value = emptyTiming(0)
+  const name = (beatStore.beats.find((b: { id: string }) => b.id === beatId) as { name?: string } | undefined)?.name
+  showPinToast(`Beat changed${name ? ` to “${name}”` : ''}.`)
+}
 
 /** The session's beat, for the timeline player's name, producer and artwork. */
 const sessionBeat = computed(() => {

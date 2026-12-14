@@ -703,3 +703,57 @@ test('A song with no sections opens with Intro, Verse 1 and Outro, without savin
   await expect(page.locator('[data-testid="section-boundary"][data-edge="start"]')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('default-sections.png') })
 })
+
+test('Change beat: warns about pins and sections, keeps the lyrics and pins, resets the sections', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await openFirstSession(page)
+  await useTimeline(page)
+  const strip = page.getByTestId('song-strip')
+  await expect(strip).toBeVisible({ timeout: 10_000 })
+  const player = page.getByTestId('beat-player')
+  const beatBefore = (await player.locator('.font-semibold').first().textContent())?.trim()
+
+  // A pinned line and a stored tempo, so the warning has something to say.
+  const sb = (await strip.boundingBox())!
+  await page.mouse.click(sb.x + sb.width * 0.3, sb.y + sb.height / 2)
+  const first = page.locator('[data-testid="script-editor"] .ql-editor > *').first()
+  await first.click()
+  await page.getByTestId('pin-line').click()
+  const time = await first.getAttribute('data-time')
+  await page.getByTestId('sections-toggle').click()
+  await page.getByTestId('section-chip').nth(1).click()
+  await page.getByTestId('section-bpm').fill('120')
+  await page.getByTestId('section-bpm').press('Enter')
+  await page.getByTestId('sections-toggle').click()
+
+  // ⋯ → Change beat → pick another one → the warning → Cancel changes nothing.
+  await page.getByTestId('session-menu').click()
+  await page.getByTestId('change-beat').click()
+  const picker = page.getByTestId('beat-picker')
+  await expect(picker).toBeVisible()
+  // Demo sessions point at their beat by URL (an older format), so none is marked "Current" here.
+  const other = picker.getByTestId('beat-choice').filter({ hasNotText: /Current|Die Trying/ }).first()
+  const otherName = (await other.locator('.font-medium').textContent())!.trim()
+  await other.click()
+  const warning = page.getByTestId('beat-change-warning')
+  await expect(warning).toContainText('1 pinned line keeps its time')
+  await expect(warning).toContainText('sections and tempos are cleared')
+  await page.screenshot({ path: test.info().outputPath('change-beat-warning.png') })
+  await page.getByTestId('beat-change-cancel').click()
+  await expect(picker).toHaveCount(0)
+  await expect(player).toContainText(beatBefore!)
+
+  // Again, and confirm: new beat in the player, the pin kept, sections back to the defaults.
+  await page.getByTestId('session-menu').click()
+  await page.getByTestId('change-beat').click()
+  await page.getByTestId('beat-choice').filter({ hasText: otherName }).click()
+  await page.getByTestId('beat-change-confirm').click()
+  await expect(page.getByTestId('pin-toast')).toContainText(`Beat changed to “${otherName}”`)
+  await expect(player).toContainText(otherName)
+  await expect(first).toHaveAttribute('data-time', time!)
+  await expect(page.getByTestId('song-strip')).toBeVisible({ timeout: 10_000 })
+  await page.getByTestId('sections-toggle').click()
+  await expect(page.getByTestId('section-chip')).toHaveText(['Intro', 'Verse 1', 'Outro'])
+  await page.getByTestId('section-chip').nth(1).click()
+  await expect(page.getByTestId('section-bpm')).toHaveValue('')
+})

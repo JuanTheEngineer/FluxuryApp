@@ -201,6 +201,14 @@ export const useSessionStore = defineStore('sessionStore', {
       }
     },
 
+    /** Give a session a different beat. Throws if the server refuses. */
+    async changeSessionBeat(id: string, beatId: string): Promise<void> {
+      await sessionsApi.updateSession(id, { beatId })
+      if (this.activeSession?.id === id) this.activeSession = { ...this.activeSession, beatId } as typeof this.activeSession
+      const i = this.sessions.findIndex((s) => s.id === id)
+      if (i !== -1) this.sessions[i] = { ...this.sessions[i], beatId } as (typeof this.sessions)[number]
+    },
+
     async updateSessionName(id: string, name: string) {
       try {
         await sessionsApi.updateSession(id, { name })

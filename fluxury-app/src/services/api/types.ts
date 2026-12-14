@@ -43,6 +43,8 @@ export interface UpdateSessionRequestContent {
   beatUrl?: string
   artworkUrl?: string
   script?: string
+  /** The session's beat. The sessions Lambda already accepts it on PUT. */
+  beatId?: string
 }
 
 // --- Beat types (relocated from src/api/open-api/beat-client/index.ts) ---
