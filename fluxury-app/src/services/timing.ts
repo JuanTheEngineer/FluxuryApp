@@ -55,6 +55,32 @@ export function emptyTiming(durationMs: number): Timing {
   }
 }
 
+/** Length of the default Intro and Outro. */
+export const DEFAULT_EDGE_MS = 10_000
+
+/**
+ * The sections a song starts with: Intro (first 10 s), Verse 1, Outro (last
+ * 10 s). Most raps don't start on the first bar. No tempo yet. A beat too
+ * short for that (under 40 s) gets just Verse 1.
+ */
+export function defaultTiming(durationMs: number): Timing {
+  const d = Math.max(0, Math.round(durationMs))
+  if (d <= 0) return emptyTiming(0)
+  const verse: Section = { id: newId(), name: 'Verse 1', startMs: 0, endMs: d, bpm: null, beatsPerBar: 4, color: COLORS[0], source: 'user' }
+  if (d < 4 * DEFAULT_EDGE_MS) return { v: 1, durationMs: d, sections: [verse] }
+  const quiet = (name: string, startMs: number, endMs: number, kind: 'intro' | 'outro'): Section =>
+    ({ id: newId(), name, startMs, endMs, bpm: null, beatsPerBar: 4, color: QUIET_COLOR, source: 'user', kind })
+  return {
+    v: 1,
+    durationMs: d,
+    sections: [
+      quiet('Intro', 0, DEFAULT_EDGE_MS, 'intro'),
+      { ...verse, startMs: DEFAULT_EDGE_MS, endMs: d - DEFAULT_EDGE_MS },
+      quiet('Outro', d - DEFAULT_EDGE_MS, d, 'outro'),
+    ],
+  }
+}
+
 /** One section covering the whole beat: the starting point for splitting. */
 export function wholeSong(durationMs: number): Section {
   return { id: newId(), name: 'Section 1', startMs: 0, endMs: Math.round(durationMs), bpm: null, beatsPerBar: 4, color: COLORS[0], source: 'user' }

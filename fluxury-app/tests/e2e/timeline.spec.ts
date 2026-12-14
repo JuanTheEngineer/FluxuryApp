@@ -23,6 +23,23 @@ async function useTimeline(page: Page) {
   await expect(pill).toHaveCount(0)
 }
 
+/**
+ * Remove the default Intro, Verse 1 and Outro, for tests that build sections
+ * from an empty song. A song whose sections were all removed stays empty.
+ */
+async function removeAllSections(page: Page) {
+  await expect(page.getByTestId('song-strip')).toBeVisible({ timeout: 10_000 })
+  const chips = page.getByTestId('section-chip')
+  await page.getByTestId('sections-toggle').click()
+  while ((await chips.count()) > 0) {
+    await chips.first().click()
+    const remove = page.getByTestId('remove-section')
+    if (!(await remove.isVisible())) await page.getByTestId('section-more').click()
+    await remove.click()
+  }
+  await page.getByTestId('sections-toggle').click()
+}
+
 const lineTimes = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="script-editor"] .ql-editor > *')].map((el) => ({
@@ -56,7 +73,7 @@ test('Try new: pin a line at the playhead, undo it, switch back to classic', asy
   await line(page, 'first timed line').click()
   await expect(page.getByTestId('pin-target')).toBeVisible()
   await pin.click()
-  await expect(page.getByTestId('pin-toast')).toContainText(/Pinned “first timed line” at \d:\d\d/)
+  await expect(page.getByTestId('pin-toast')).toContainText(/Pinned “first timed line” at (.+ \()?\d:\d\d/)
 
   let lines = await lineTimes(page)
   const first = lines.find((l) => l.text === 'first timed line')!
@@ -114,6 +131,7 @@ test('Step B: song strip scrubs, sections split the beat, Pin snaps to the secti
   await page.setViewportSize({ width: 390, height: 800 })
   await openFirstSession(page)
   await useTimeline(page)
+  await removeAllSections(page)
   const strip = page.getByTestId('song-strip')
   await expect(strip).toBeVisible({ timeout: 10_000 }) // shown once the beat's length is known
   const header = page.getByTestId('timeline-header')
@@ -161,7 +179,7 @@ test('Step B: song strip scrubs, sections split the beat, Pin snaps to the secti
   // Removing the section offers Undo, which brings it back.
   await page.getByTestId('section-chip').nth(1).click()
   await page.getByTestId('section-chip').nth(1).click()
-  await page.getByTestId('section-more').click() // Remove sits behind More now
+  if (!(await page.getByTestId('remove-section').isVisible())) await page.getByTestId('section-more').click() // Remove sits behind More
   await page.getByTestId('remove-section').click()
   await expect(page.getByTestId('section-chip')).toHaveCount(1)
   await page.getByTestId('pin-undo').click()
@@ -185,6 +203,7 @@ test('Step B review: tap a pinned line on the strip, move a section, one tempo f
   await page.setViewportSize({ width: 390, height: 800 })
   await openFirstSession(page)
   await useTimeline(page)
+  await removeAllSections(page)
   const strip = page.getByTestId('song-strip')
   await expect(strip).toBeVisible({ timeout: 10_000 })
   const at = async (f: number) => {
@@ -205,7 +224,17 @@ test('Step B review: tap a pinned line on the strip, move a section, one tempo f
 
   // An empty line can't be pinned.
   const blank = ql.locator('> *').filter({ hasText: /^$/ }).first()
-  await blank.click()
+  // Put the cursor in it directly: near the top of the page the sticky toolbar
+  // covers it, which a real writer scrolls past but a test click can't.
+  await blank.evaluate((e) => {
+    ;(e.closest('.ql-editor') as HTMLElement).focus()
+    const r = document.createRange()
+    r.setStart(e, 0)
+    r.collapse(true)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(r)
+  })
   await expect(page.getByTestId('pin-line')).toBeDisabled()
 
   // Pin the first lyric line near the start, so the strip has a block there.
@@ -352,6 +381,7 @@ test('Edges: drag the first section’s start to make an Intro; tapping a block 
   await page.setViewportSize({ width: 390, height: 800 })
   await openFirstSession(page)
   await useTimeline(page)
+  await removeAllSections(page)
   const strip = page.getByTestId('song-strip')
   await expect(strip).toBeVisible({ timeout: 10_000 })
   const sb = (await strip.boundingBox())!
@@ -487,6 +517,7 @@ test('Sections: one Intro only, it can be removed, and Undo never reverts the wr
   await page.setViewportSize({ width: 390, height: 800 })
   await openFirstSession(page)
   await useTimeline(page)
+  await removeAllSections(page)
   const strip = page.getByTestId('song-strip')
   await expect(strip).toBeVisible({ timeout: 10_000 })
   const chips = page.getByTestId('section-chip')
@@ -567,6 +598,7 @@ test('Step D: the v6 player in Try new; bar jumps, section loop, volume popover;
   await page.setViewportSize({ width: 390, height: 800 })
   await openFirstSession(page)
   await useTimeline(page)
+  await removeAllSections(page)
   const player = page.getByTestId('beat-player')
   await expect(player).toHaveAttribute('data-variant', 'timeline')
   for (const id of ['play-toggle', 'jump-back', 'jump-forward', 'loop-toggle', 'volume-button', 'pin-line']) {
@@ -656,4 +688,18 @@ test('Beat list: the same player, with a seek bar and Write; no bar jumps', asyn
   await page.getByTestId('jump-forward').click()
   await expect(player).toContainText('0:05')
   await page.screenshot({ path: test.info().outputPath('beat-list-player.png') })
+})
+
+test('A song with no sections opens with Intro, Verse 1 and Outro, without saving anything', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await openFirstSession(page)
+  await useTimeline(page)
+  await expect(page.getByTestId('song-strip')).toBeVisible({ timeout: 10_000 })
+  await page.getByTestId('sections-toggle').click()
+  await expect(page.getByTestId('section-chip')).toHaveText(['Intro', 'Verse 1', 'Outro'])
+  await expect(page.getByTestId('save-status')).not.toContainText(/Saving/)
+  // They behave like any Intro and Outro: the Intro has no start grip.
+  await page.getByTestId('section-chip').first().click()
+  await expect(page.locator('[data-testid="section-boundary"][data-edge="start"]')).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('default-sections.png') })
 })

@@ -430,7 +430,7 @@ import { decodeServerScript, resolveResume } from '@/services/resume'
 import { registerLineTime, attachLineTimeGuards, readLineTimes, setLineTime, timeOrderTarget, moveLine, playingLine, nextUnplaced, followLine, cleanKeepingTimes, MAX_LINE_MS } from '@/services/lineTime'
 import { getEditorMode, setEditorMode, type EditorMode } from '@/services/editorMode'
 import {
-  emptyTiming, decodeTiming, splitAt, removeSection, updateSection, applyTempoToAll,
+  emptyTiming, defaultTiming, decodeTiming, splitAt, removeSection, updateSection, applyTempoToAll,
   snap, positionOf, sectionAt, setTempo, moveBoundary, withIntro, withOutro, barLines, zoomWindow, gridTicks, jumpBars, ZOOM_LEVELS, type Timing, type Section, type SectionEdit,
 } from '@/services/timing'
 import SongStrip from '@/components/SongStrip.vue'
@@ -682,7 +682,11 @@ function loadTiming() {
   const id = session.value?.id
   if (!id || durationMs.value <= 0) return
   const raw = sessionStore.scriptExtras[id]?.timing
-  timing.value = decodeTiming(raw, durationMs.value) ?? emptyTiming(durationMs.value)
+  const stored = decodeTiming(raw, durationMs.value)
+  // A song that has never had sections starts with Intro, Verse 1 and Outro.
+  // Not saved until the writer changes something, so just opening a session
+  // writes nothing. A song whose sections were all removed on purpose stays empty.
+  timing.value = stored ?? defaultTiming(durationMs.value)
 }
 
 function onPlayerDuration(seconds: number) {
