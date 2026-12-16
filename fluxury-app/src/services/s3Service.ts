@@ -1,23 +1,18 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
-import { fetchAuthSession } from 'aws-amplify/auth'
+import { createAuthenticatedClient } from '@/api/auth-interceptor'
 import { ScriptConflictError, type ExpectedVersion } from './scriptConflict'
 import type { StoredScript } from './api/contracts'
 
-function isConditionalWriteRefused(err: unknown): boolean {
-  const e = err as { name?: string; $metadata?: { httpStatusCode?: number } }
-  const status = e?.$metadata?.httpStatusCode
-  return status === 412 || status === 409 ||
-    e?.name === 'PreconditionFailed' || e?.name === 'ConditionalRequestConflict'
-}
+/**
+ * A session's files (lyrics, cover) live in S3, but the browser has no S3
+ * permissions of its own. For every read or write it asks the sessions API for
+ * a short presigned link (POST /sessions/{id}/file-url); the server hands one
+ * out only to the session's owner. See docs/research/files-access-presigned.md.
+ *
+ * The request to S3 itself carries no sign-in token: the link is the permission.
+ */
 
-const REGION = import.meta.env.VITE_AWS_REGION || 'us-east-1'
 const BUCKET_NAME = import.meta.env.VITE_S3_BUCKET_NAME || ''
 
-/**
- * Gets an S3 client with fresh Cognito Identity Pool credentials.
- * Credentials are obtained via Amplify's fetchAuthSession which exchanges
- * the Cognito JWT for temporary AWS IAM credentials.
- */
 const artworkCache = new Map<string, Promise<string>>()
 
 /** "s3://bucket/key?v=1" → { bucket, key }, or null for any other URL. */
@@ -26,22 +21,60 @@ export function parseS3Url(url: string): { bucket: string; key: string } | null 
   return m ? { bucket: m[1], key: decodeURIComponent(m[2]) } : null
 }
 
-async function getS3Client(): Promise<S3Client> {
-  const session = await fetchAuthSession()
-  const credentials = session.credentials
+/** The only key shape a cover may have; the session id is what the server checks. */
+const ARTWORK_KEY = /^sessions\/([A-Za-z0-9-]{1,64})\/artwork\.jpg$/
 
-  if (!credentials) {
-    throw new Error('No AWS credentials available. Is the user authenticated?')
-  }
+interface FileLink {
+  url: string
+  method: 'GET' | 'PUT'
+  /** Send exactly these with the request to `url`. */
+  headers: Record<string, string>
+  expiresIn: number
+}
 
-  return new S3Client({
-    region: REGION,
-    credentials: {
-      accessKeyId: credentials.accessKeyId,
-      secretAccessKey: credentials.secretAccessKey,
-      sessionToken: credentials.sessionToken,
-    },
+type LinkRequest =
+  | { file: 'script' | 'artwork'; method: 'GET' }
+  | { file: 'script' | 'artwork'; method: 'PUT'; size: number; ifMatch?: string; ifNoneMatch?: '*' }
+
+let api: ReturnType<typeof createAuthenticatedClient> | undefined
+
+/** Asks the server for a link. Rejects with the API's error (403 not yours, 404 no such session...). */
+async function fileLink(sessionId: string, request: LinkRequest): Promise<FileLink> {
+  api ??= createAuthenticatedClient()
+  const res = await api.post<FileLink>(`/sessions/${encodeURIComponent(sessionId)}/file-url`, request)
+  return res.data
+}
+
+/** S3 refusal as an error carrying the same name and status the AWS SDK used to give. */
+function storageError(status: number): Error {
+  const name = status === 404 ? 'NoSuchKey'
+    : status === 412 ? 'PreconditionFailed'
+    : status === 409 ? 'ConditionalRequestConflict'
+    : status === 403 ? 'AccessDenied'
+    : 'StorageError'
+  return Object.assign(new Error(`${name} (${status})`), { name, $metadata: { httpStatusCode: status } })
+}
+
+function isConditionalWriteRefused(err: unknown): boolean {
+  const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode
+  return status === 412 || status === 409
+}
+
+/** Sends one request to a presigned link. credentials 'omit': nothing but the link identifies us. */
+async function useLink(link: FileLink, body?: Uint8Array): Promise<Response> {
+  const res = await fetch(link.url, {
+    method: link.method,
+    headers: link.headers,
+    body: body as BodyInit | undefined,
+    credentials: 'omit',
   })
+  if (!res.ok) throw storageError(res.status)
+  return res
+}
+
+async function putFile(sessionId: string, file: 'script' | 'artwork', bytes: Uint8Array, conditions: { ifMatch?: string; ifNoneMatch?: '*' } = {}) {
+  const link = await fileLink(sessionId, { file, method: 'PUT', size: bytes.byteLength, ...conditions })
+  return useLink(link, bytes)
 }
 
 export const S3Service = {
@@ -55,19 +88,14 @@ export const S3Service = {
     scriptData: unknown,
     expectedVersion?: ExpectedVersion,
   ): Promise<{ url: string; version: string | null }> {
-    const client = await getS3Client()
-    const key = `sessions/${sessionId}/script.json`
+    const bytes = new TextEncoder().encode(JSON.stringify(scriptData))
+    const conditions = typeof expectedVersion === 'string' ? { ifMatch: expectedVersion }
+      : expectedVersion === null ? { ifNoneMatch: '*' as const }
+      : {}
 
     try {
-      const res = await client.send(new PutObjectCommand({
-        Bucket: BUCKET_NAME,
-        Key: key,
-        Body: JSON.stringify(scriptData),
-        ContentType: 'application/json',
-        ...(typeof expectedVersion === 'string' ? { IfMatch: expectedVersion } : {}),
-        ...(expectedVersion === null ? { IfNoneMatch: '*' } : {}),
-      }))
-      return { url: `s3://${BUCKET_NAME}/${key}`, version: res.ETag ?? null }
+      const res = await putFile(sessionId, 'script', bytes, conditions)
+      return { url: `s3://${BUCKET_NAME}/sessions/${sessionId}/script.json`, version: res.headers.get('ETag') }
     } catch (err) {
       if (isConditionalWriteRefused(err)) throw new ScriptConflictError(sessionId)
       throw err
@@ -75,18 +103,11 @@ export const S3Service = {
   },
 
   async downloadSessionScript(sessionId: string): Promise<StoredScript> {
-    const client = await getS3Client()
-    const key = `sessions/${sessionId}/script.json`
-
-    const response = await client.send(new GetObjectCommand({
-      Bucket: BUCKET_NAME,
-      Key: key,
-    }))
-
-    const body = await response.Body?.transformToString()
+    const link = await fileLink(sessionId, { file: 'script', method: 'GET' })
+    const res = await useLink(link)
+    const body = await res.text()
     if (!body) throw new Error('Empty script response from S3')
-
-    return { content: JSON.parse(body), version: response.ETag ?? null }
+    return { content: JSON.parse(body), version: res.headers.get('ETag') }
   },
 
   /**
@@ -96,49 +117,31 @@ export const S3Service = {
    * shows a stale cached copy.
    */
   async uploadArtwork(sessionId: string, file: File): Promise<string> {
-    const client = await getS3Client()
-    const key = `sessions/${sessionId}/artwork.jpg`
-    const buffer = await file.arrayBuffer()
-
-    await client.send(new PutObjectCommand({
-      Bucket: BUCKET_NAME,
-      Key: key,
-      Body: new Uint8Array(buffer),
-      ContentType: 'image/jpeg',
-    }))
-
-    return `s3://${BUCKET_NAME}/${key}?v=${Date.now()}`
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    await putFile(sessionId, 'artwork', bytes)
+    return `s3://${BUCKET_NAME}/sessions/${sessionId}/artwork.jpg?v=${Date.now()}`
   },
 
-  /** A blob: URL for an s3:// cover (the browser can't load s3:// itself). Cached per URL. */
+  /**
+   * A blob: URL for an s3:// cover (the browser can't load s3:// itself).
+   * Cached per URL. The stored URL is data a user can edit, so only the exact
+   * `sessions/<id>/artwork.jpg` shape is followed, and the server still checks
+   * that the session is the caller's.
+   */
   async artworkSrc(artworkUrl: string): Promise<string> {
     const parsed = parseS3Url(artworkUrl)
     if (!parsed) return artworkUrl
     const cached = artworkCache.get(artworkUrl)
     if (cached) return cached
     const pending = (async () => {
-      const client = await getS3Client()
-      const res = await client.send(new GetObjectCommand({ Bucket: parsed.bucket, Key: parsed.key }))
-      const bytes = await res.Body!.transformToByteArray()
-      return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: res.ContentType || 'image/jpeg' }))
+      const sessionId = ARTWORK_KEY.exec(parsed.key)?.[1]
+      if (!sessionId) throw new Error('Not a session cover')
+      const link = await fileLink(sessionId, { file: 'artwork', method: 'GET' })
+      const res = await useLink(link)
+      return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: 'image/jpeg' }))
     })()
     artworkCache.set(artworkUrl, pending)
     pending.catch(() => artworkCache.delete(artworkUrl))
     return pending
-  },
-
-  async uploadBeat(beatId: string, file: File): Promise<string> {
-    const client = await getS3Client()
-    const key = `beats/${beatId}/audio.wav`
-    const buffer = await file.arrayBuffer()
-
-    await client.send(new PutObjectCommand({
-      Bucket: BUCKET_NAME,
-      Key: key,
-      Body: new Uint8Array(buffer),
-      ContentType: file.type || 'audio/wav',
-    }))
-
-    return `s3://${BUCKET_NAME}/${key}`
   },
 }

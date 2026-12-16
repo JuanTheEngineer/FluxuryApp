@@ -15,44 +15,19 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 vi.stubEnv('VITE_S3_BUCKET_NAME', 'test-bucket')
 
-// --- Fake S3 with ETags and conditional writes (If-Match / If-None-Match),
-// refusing with 412 PreconditionFailed like real S3 ---
-const bucket = new Map<string, { body: string; etag: string }>()
-let etagCounter = 0
-let s3Offline = false
-vi.mock('@aws-sdk/client-s3', () => {
-  class PutObjectCommand { constructor(public input: any) {} }
-  class GetObjectCommand { constructor(public input: any) {} }
-  const preconditionFailed = () =>
-    Object.assign(new Error('PreconditionFailed'), { name: 'PreconditionFailed', $metadata: { httpStatusCode: 412 } })
-  class S3Client {
-    async send(cmd: any) {
-      if (s3Offline) throw new TypeError('Failed to fetch')
-      const key = `${cmd.input.Bucket}/${cmd.input.Key}`
-      const current = bucket.get(key)
-      if (cmd instanceof PutObjectCommand) {
-        const { IfMatch, IfNoneMatch } = cmd.input
-        // AWS: If-Match on a missing (or delete-marked) key is 404; on a different ETag, 412
-        if (IfMatch !== undefined && !current) throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey', $metadata: { httpStatusCode: 404 } })
-        if (IfMatch !== undefined && current?.etag !== IfMatch) throw preconditionFailed()
-        if (IfNoneMatch === '*' && current) throw preconditionFailed()
-        const etag = `"e${++etagCounter}"`
-        bucket.set(key, { body: String(cmd.input.Body), etag })
-        return { ETag: etag }
-      }
-      if (!current) throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey', $metadata: { httpStatusCode: 404 } })
-      return { ETag: current.etag, Body: { transformToString: async () => current.body } }
-    }
-  }
-  return { S3Client, PutObjectCommand, GetObjectCommand }
-})
-const storedText = (id: string) => {
-  const obj = bucket.get(`test-bucket/sessions/${id}/script.json`)
-  return obj ? text(JSON.parse(obj.body).delta) : undefined
-}
-vi.mock('aws-amplify/auth', () => ({
-  fetchAuthSession: async () => ({ credentials: { accessKeyId: 'a', secretAccessKey: 'b', sessionToken: 'c' } }),
+// --- Fake files path: the file-url endpoint + S3 behind its links, with ETags
+// and conditional writes (412 PreconditionFailed like real S3). Ownership comes
+// from the fake sessions table below. ---
+import { createFakeFiles } from '../helpers/fakeFiles'
+const files = createFakeFiles({ ownerOf: (id) => (sessionsDb.has(id) ? 'user-1' : undefined) })
+vi.mock('@/api/auth-interceptor', () => ({
+  createAuthenticatedClient: () => ({ post: (path: string, body: unknown) => files.post(path, body) }),
 }))
+vi.stubGlobal('fetch', files.s3Fetch)
+const storedText = (id: string) => {
+  const raw = files.text(`sessions/${id}/script.json`)
+  return raw === undefined ? undefined : text(JSON.parse(raw).delta)
+}
 
 // --- Fake sessions API (stores fields verbatim, like the Lambda) ---
 const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { response: { status } })
@@ -193,7 +168,7 @@ describe('Integration: one session open in many places', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(new Date('2026-11-16T12:00:00Z'))
-    bucket.clear(); etagCounter = 0; sessionsDb.clear(); editors = []; s3Offline = false
+    files.reset(); sessionsDb.clear(); editors = []
     sessionsDb.set('song-1', { id: 'song-1', name: 'Song', artworkUrl: '', script: '' })
   })
   afterEach(() => { vi.useRealTimers() })
@@ -239,11 +214,11 @@ describe('Integration: one session open in many places', () => {
     const device: Store = new IDBFactory()
     const first = await open(device)
     await first.write('saved line')
-    s3Offline = true
+    files.state.offline = true
     await first.write('written while offline')
     first.close()
 
-    s3Offline = false
+    files.state.offline = false
     const reopened = await open(device)
     expect(reopened.shownText()).toBe('written while offline')
     reopened.close()
@@ -254,10 +229,10 @@ describe('Integration: one session open in many places', () => {
     const deviceB: Store = new IDBFactory()
 
     const a = await open(deviceA)
-    s3Offline = true
+    files.state.offline = true
     await a.write('stuck offline on A')
     a.close()
-    s3Offline = false
+    files.state.offline = false
 
     vi.advanceTimersByTime(3600_000)
     const b = await open(deviceB)
@@ -339,7 +314,7 @@ describe('Integration: one session open in many places', () => {
     /** What deleting in another tab/device does: record gone, lyrics file deleted. */
     function deleteElsewhere(id: string) {
       sessionsDb.delete(id)
-      bucket.delete(`test-bucket/sessions/${id}/script.json`)
+      files.objects.delete(`sessions/${id}/script.json`)
     }
 
     beforeEach(() => routerReplace.mockReset())

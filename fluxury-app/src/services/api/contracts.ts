@@ -74,7 +74,6 @@ export interface StorageApiContract {
   uploadArtwork(sessionId: string, file: File): Promise<string>
   /** Something an <img> can show for a stored artworkUrl (s3:// needs signing in). */
   artworkSrc(artworkUrl: string): Promise<string>
-  uploadBeat(beatId: string, file: File): Promise<string>
 }
 
 export interface AuthUser {

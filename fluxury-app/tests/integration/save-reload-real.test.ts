@@ -3,7 +3,7 @@
  *
  * Uses the real sessionStore, real S3Service and real SessionEditorView.
  * Only the network edges are faked, each behaving like production:
- *   - S3 (in-memory bucket)
+ *   - the files path: file-url endpoint + S3 (in-memory, strict)
  *   - Sessions API (stores `script` verbatim, like the Lambda's UpdateExpression)
  *
  * Regression for: lyrics save ("saved just now") but are gone on reopen,
@@ -15,30 +15,14 @@ import { nextTick } from 'vue'
 
 vi.stubEnv('VITE_S3_BUCKET_NAME', 'test-bucket')
 
-// --- Fake S3 (in-memory) ---
-const bucket = new Map<string, string>()
-let failPut = false
-vi.mock('@aws-sdk/client-s3', () => {
-  class PutObjectCommand { constructor(public input: any) {} }
-  class GetObjectCommand { constructor(public input: any) {} }
-  class S3Client {
-    async send(cmd: any) {
-      if (cmd instanceof PutObjectCommand) {
-        if (failPut) throw new Error('AccessDenied')
-        bucket.set(`${cmd.input.Bucket}/${cmd.input.Key}`, String(cmd.input.Body))
-        return {}
-      }
-      const body = bucket.get(`${cmd.input.Bucket}/${cmd.input.Key}`)
-      return { Body: body === undefined ? undefined : { transformToString: async () => body } }
-    }
-  }
-  return { S3Client, PutObjectCommand, GetObjectCommand }
-})
-vi.mock('aws-amplify/auth', () => ({
-  fetchAuthSession: async () => ({
-    credentials: { accessKeyId: 'a', secretAccessKey: 'b', sessionToken: 'c' },
-  }),
+// --- Fake files path: the file-url endpoint + S3 behind its links (strict, see
+// tests/helpers/fakeFiles.ts). Ownership comes from the fake sessions table below. ---
+import { createFakeFiles } from '../helpers/fakeFiles'
+const files = createFakeFiles({ ownerOf: (id) => (sessionsDb.has(id) ? 'user-1' : undefined) })
+vi.mock('@/api/auth-interceptor', () => ({
+  createAuthenticatedClient: () => ({ post: (path: string, body: unknown) => files.post(path, body) }),
 }))
+vi.stubGlobal('fetch', files.s3Fetch)
 
 // --- Fake Sessions API: behaves like sessions.ts Lambda (stores fields verbatim) ---
 const sessionsDb = new Map<string, any>()
@@ -128,9 +112,8 @@ const lyrics = { ops: [{ insert: 'first bar, second bar\n' }] }
 
 describe('Integration: save -> reopen (real-mode contract)', () => {
   beforeEach(() => {
-    bucket.clear()
+    files.reset()
     sessionsDb.clear()
-    failPut = false
     sessionsDb.set('session-1', { id: 'session-1', name: 'S', artworkUrl: '', script: '' })
   })
 
@@ -153,7 +136,7 @@ describe('Integration: save -> reopen (real-mode contract)', () => {
   })
 
   it('saveScript surfaces failure instead of reporting success when the upload fails', async () => {
-    failPut = true
+    files.state.offline = true // the upload to S3 fails
     const { useSessionStore } = await loadModules()
     const store = useSessionStore()
     await store.loadSession('session-1')

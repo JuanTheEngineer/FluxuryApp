@@ -383,6 +383,13 @@ export class BetaStack extends Stack {
       authorizationType: AuthorizationType.COGNITO,
     })
 
+    // File links: the browser has no S3 permissions of its own, it asks here
+    // for a short presigned link to one of its session's files (owner only).
+    sessionResource.addResource('file-url').addMethod('POST', new LambdaIntegration(sessionsLambda), {
+      authorizer,
+      authorizationType: AuthorizationType.COGNITO,
+    })
+
     // Beats endpoints
     beatsResource.addMethod('GET', new LambdaIntegration(beatsLambda))
     beatsResource.addMethod('POST', new LambdaIntegration(beatsLambda), {

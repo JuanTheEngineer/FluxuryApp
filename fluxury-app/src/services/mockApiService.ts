@@ -271,15 +271,6 @@ export const mockS3Service = {
     return artworkUrl
   },
 
-  async uploadBeat(beatId: string, file: File) {
-    await simulateDelay(2000)
-    console.log('📁 Mock S3: Uploading beat file for beat', beatId)
-
-    // Create a fake URL for the uploaded beat
-    const beatUrl = 'https://www.soundjay.com/misc/sounds-for-games/beep-07a.wav'
-
-    return beatUrl
-  }
 }
 
 // Mock auth functions
