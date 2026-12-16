@@ -68,13 +68,20 @@ async function useLink(link: FileLink, body?: Uint8Array): Promise<Response> {
     body: body as BodyInit | undefined,
     credentials: 'omit',
   })
-  if (!res.ok) throw storageError(res.status)
+  // Always read the response to the end: the browser cancels one nobody reads,
+  // and reports that request as failed even though S3 accepted it.
+  if (!res.ok) {
+    await res.arrayBuffer().catch(() => {})
+    throw storageError(res.status)
+  }
   return res
 }
 
 async function putFile(sessionId: string, file: 'script' | 'artwork', bytes: Uint8Array, conditions: { ifMatch?: string; ifNoneMatch?: '*' } = {}) {
   const link = await fileLink(sessionId, { file, method: 'PUT', size: bytes.byteLength, ...conditions })
-  return useLink(link, bytes)
+  const res = await useLink(link, bytes)
+  await res.arrayBuffer() // S3 answers a PUT with an empty body; the headers (ETag) stay readable
+  return res
 }
 
 export const S3Service = {

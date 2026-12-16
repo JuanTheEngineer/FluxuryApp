@@ -31,6 +31,8 @@ export function createFakeFiles(opts: { bucketHost?: string; ownerOf?: (sessionI
   const owners = new Map<string, string>() // sessionId -> userId
   const links = new Map<string, Link>()
   const requests: S3Request[] = []
+  /** Every response S3 returned. A browser cancels a response nobody reads, and reports the request as failed. */
+  const responses: Response[] = []
   const linkRequests: Array<{ path: string; body: unknown }> = []
   const state = { caller: 'user-1' as string | null, offline: false, etagCounter: 0, linkCounter: 0 }
 
@@ -68,7 +70,8 @@ export function createFakeFiles(opts: { bucketHost?: string; ownerOf?: (sessionI
   }
 
   const deny = (status: number, code: string) =>
-    new Response(`<Error><Code>${code}</Code></Error>`, { status })
+    track(new Response(`<Error><Code>${code}</Code></Error>`, { status }))
+  function track(r: Response) { responses.push(r); return r }
 
   /** What S3 does with a request to a presigned link. */
   async function s3Fetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -93,7 +96,7 @@ export function createFakeFiles(opts: { bucketHost?: string; ownerOf?: (sessionI
 
     if (method === 'GET') {
       if (!current) return deny(404, 'NoSuchKey')
-      return new Response(current.body as BodyInit, { status: 200, headers: { ETag: current.etag, 'Content-Type': link.contentType } })
+      return track(new Response(current.body as BodyInit, { status: 200, headers: { ETag: current.etag, 'Content-Type': link.contentType } }))
     }
 
     // PUT: signed headers must match exactly, and the body must be the signed size
@@ -113,11 +116,11 @@ export function createFakeFiles(opts: { bucketHost?: string; ownerOf?: (sessionI
 
     const etag = `"e${++state.etagCounter}"`
     objects.set(link.key, { body: new Uint8Array(body), etag, contentType: link.contentType })
-    return new Response(null, { status: 200, headers: { ETag: etag } })
+    return track(new Response('', { status: 200, headers: { ETag: etag } }))
   }
 
   return {
-    post, s3Fetch, requests, linkRequests, objects, owners, text, state,
+    post, s3Fetch, requests, responses, linkRequests, objects, owners, text, state,
     /** Make a session exist and belong to `userId`. */
     createSession(sessionId: string, userId = 'user-1') { owners.set(sessionId, userId) },
     deleteSession(sessionId: string) {
@@ -125,7 +128,7 @@ export function createFakeFiles(opts: { bucketHost?: string; ownerOf?: (sessionI
       for (const k of [...objects.keys()]) if (k.startsWith(`sessions/${sessionId}/`)) objects.delete(k)
     },
     reset() {
-      objects.clear(); owners.clear(); links.clear(); requests.length = 0; linkRequests.length = 0
+      objects.clear(); owners.clear(); links.clear(); requests.length = 0; responses.length = 0; linkRequests.length = 0
       state.caller = 'user-1'; state.offline = false; state.etagCounter = 0; state.linkCounter = 0
     },
   }

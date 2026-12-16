@@ -121,6 +121,16 @@ describe('what the browser sends to S3', () => {
     expect(spy.mock.calls[0][1]).toMatchObject({ credentials: 'omit', method: 'PUT' })
   })
 
+  it('reads every S3 response to the end (an unread one is cancelled, and the browser reports a failed request)', async () => {
+    const saved = await S3Service.uploadSessionScript(S1, { a: 1 }, null)
+    await S3Service.uploadSessionScript(S1, { a: 2 }, saved.version)
+    await S3Service.downloadSessionScript(S1)
+    await S3Service.uploadArtwork(S1, new File([new Uint8Array([1])], 'c.jpg')).catch(() => {})
+    await expect(S3Service.uploadSessionScript(S1, { a: 3 }, '"stale"')).rejects.toBeDefined()
+    expect(files.responses.length).toBeGreaterThanOrEqual(4)
+    expect(files.responses.filter((r) => !r.bodyUsed).length).toBe(0)
+  })
+
   it('asks for a fresh link on every save (conditions are signed into each one)', async () => {
     await S3Service.uploadSessionScript(S1, { a: 1 }, null)
     await S3Service.uploadSessionScript(S1, { a: 2 }, '"e1"')
